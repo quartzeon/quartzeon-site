@@ -8,7 +8,7 @@ Hosted on GitHub Pages. The site is the static `public/` folder; all content liv
 - Open `quartzeon.com/admin` and sign in with a GitHub fine-grained token (see below). The token is kept only in that browser's localStorage; "Sign out" removes it.
 - Every save makes one commit to this repository (`public/content.json` plus any images or files). The `Deploy site` workflow then publishes the site, which takes about a minute.
 - Without a token that can write to this repository, nobody can change anything.
-- Uploads: images up to 10 MB (JPG, PNG, WebP, GIF); software files up to 50 MB. For bigger files, put them on GitHub Releases or Google Drive and use the "download link" field.
+- Uploads: images up to 10 MB (JPG, PNG, WebP, GIF); software files up to 25 MB (the Cloudflare Pages limit). For bigger files, put them on GitHub Releases or Google Drive and use the "download link" field.
 
 The repository the admin page saves to is set in `public/admin/config.js`.
 
@@ -41,6 +41,18 @@ With Supabase set up, the admin page shows "Sign in with Google" instead of the 
 ## Run locally
 
 Any static file server works, e.g. `npx serve public`. The admin page needs a real token and talks to GitHub, so test admin changes carefully.
+
+## Cloudflare Pages settings
+
+Cloudflare Pages project connected to this repo, branch `main`:
+
+- Root directory: `public` (so the old `functions/` and `wrangler.toml` at the repo root are not used)
+- Build output directory: `.`
+- Build command (Cloudflare serves files up to 25 MiB; this removes bigger ones from the deploy only, not from the repo, and redirects them to the copy on GitHub):
+
+```
+find . -type f -size +25M | while read f; do p="${f#.}"; echo "$p https://raw.githubusercontent.com/quartzeon/quartzeon-site/main/public$p 302" >> _redirects; rm "$f"; done
+```
 
 ## Cloudflare version (not in use)
 

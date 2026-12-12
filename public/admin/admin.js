@@ -7,7 +7,7 @@
   var FILES_DIR = "public/files/";
   var TOKEN_KEY = "qe-gh-token";
   var MAX_IMAGE = 10 * 1024 * 1024;
-  var MAX_DOWNLOAD = 50 * 1024 * 1024; // GitHub warns about files over 50 MB
+  var MAX_DOWNLOAD = 25 * 1024 * 1024; // Cloudflare Pages serves files up to 25 MiB
 
   var data = emptyData();
   var head = null;       // { commit, tree } the data was read from
@@ -164,7 +164,7 @@
     var file = chosenFile(form, name);
     if (!file) return Promise.resolve(null);
     if (file.size > MAX_DOWNLOAD) {
-      return Promise.reject(new Error("File is over 50 MB. Upload it to GitHub Releases (or similar) and paste the link instead."));
+      return Promise.reject(new Error("File is over 25 MB. Upload it to GitHub Releases (or similar) and paste the link instead."));
     }
     var self = this;
     return file.arrayBuffer().then(function (bytes) {
