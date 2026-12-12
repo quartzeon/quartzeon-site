@@ -1,0 +1,247 @@
+/* Quartz Eon — built step by step. Step 1: plain white page. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+}
+
+/* only html gets a colour: a body background would cover the animated layer */
+html { background: #1a3bcc; overflow-x: clip; }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: #0d0c22;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-decoration: none; }
+img { display: block; }
+
+/* ---------- Animated blue background ---------- */
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  /* fallback when WebGL is off */
+  background: linear-gradient(150deg, #1224a0 0%, #1a3bcc 55%, #2e57f5 100%);
+}
+
+.bg-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity .8s ease;
+}
+.bg-canvas.is-live { opacity: 1; }
+
+/* fine dot grid on top (drawn in app.js), fading out toward the bottom */
+.bg-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 60%, rgba(0, 0, 0, .4) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 60%, rgba(0, 0, 0, .4) 100%);
+  pointer-events: none;
+}
+
+/* ---------- Header ---------- */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  /* transparent so the glass bubble can bend what scrolls under it */
+}
+
+.header-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 56px;
+  height: 96px;
+  padding: 0 60px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.nav {
+  display: flex;
+  gap: 40px;
+}
+
+.nav a {
+  position: relative;
+  padding: 6px 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  transition: color .25s ease;
+}
+
+.nav a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: #4aa8ff;
+  transform: scaleX(0);
+  transition: transform .3s cubic-bezier(.22, .61, .36, 1);
+}
+
+.nav a:hover { color: #1f8bf0; }
+.nav a:hover::after { transform: scaleX(1); }
+
+.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------- Liquid glass profile bubble ---------- */
+.avatar {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  z-index: 1;
+  /* clear, barely-frosted glass like WWDC: a touch lighter than what is behind it */
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .06) 55%, rgba(255, 255, 255, .16) 85%, rgba(255, 255, 255, .26) 100%);
+  /* Safari / Firefox: soft clear glass */
+  -webkit-backdrop-filter: blur(3px) saturate(140%) brightness(1.12);
+  /* Chrome / Edge: real lens refraction at the thick edge */
+  backdrop-filter: url(#lens) saturate(140%) brightness(1.14);
+  box-shadow:
+    inset 0 6px 10px -6px rgba(5, 15, 60, .30),          /* thick edge darkens at the top inside */
+    inset 0 -6px 10px -5px rgba(255, 255, 255, .28),     /* light collects at the bottom inside */
+    inset 0 0 0 .5px rgba(255, 255, 255, .35),
+    0 10px 24px -10px rgba(5, 10, 50, .45);              /* soft float shadow */
+}
+/* thin bright rim, strongest at top and bottom */
+.avatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1px;
+  background: conic-gradient(
+    rgba(255, 255, 255, .85) 0deg,
+    rgba(255, 255, 255, .25) 70deg,
+    rgba(255, 255, 255, .15) 110deg,
+    rgba(255, 255, 255, .55) 180deg,
+    rgba(255, 255, 255, .15) 250deg,
+    rgba(255, 255, 255, .25) 290deg,
+    rgba(255, 255, 255, .85) 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  z-index: 2;
+}
+/* faint rainbow where light splits along the bottom edge */
+.avatar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1.5px;
+  background: conic-gradient(
+    transparent 0deg 135deg,
+    rgba(120, 210, 255, .9) 155deg,
+    rgba(190, 150, 255, .9) 172deg,
+    rgba(255, 150, 200, .9) 188deg,
+    rgba(255, 220, 140, .9) 205deg,
+    transparent 225deg 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: .7;
+  pointer-events: none;
+  z-index: 3;
+}
+.avatar img {
+  width: 30px;
+  height: 30px;
+  position: relative;
+  z-index: 0;
+  filter: brightness(0) invert(1) drop-shadow(0 1px 2px rgba(5, 15, 70, .35));
+  opacity: .95;
+}
+
+/* the small piece of glass that stretches out of the bubble toward the pointer */
+.drop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 220px;
+  height: 220px;
+  pointer-events: none;
+  visibility: hidden;
+  background: rgba(255, 255, 255, .14);
+  -webkit-backdrop-filter: blur(2px) saturate(140%) brightness(1.14);
+  backdrop-filter: blur(1.5px) saturate(140%) brightness(1.16);
+  z-index: 0;
+}
+.drop.is-out { visibility: visible; }
+.drop-rim { display: block; overflow: visible; }
+.drop-rim path {
+  fill: none;
+  stroke: rgba(255, 255, 255, .75);
+  stroke-width: 2;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(74, 168, 255, .55);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (max-width: 860px) {
+  .header-inner { gap: 28px; padding: 0 24px; height: 76px; }
+  .nav { gap: 22px; }
+}
+
+@media (max-width: 620px) {
+  .nav { display: none; }
+}
+
+/* ---------- Footer: big dotted word ---------- */
+main { flex: 1; }
+
+.footer {
+  padding: 0 clamp(16px, 4vw, 48px) 28px;
+  color: #fff;
+}
+
+.footer-word {
+  display: block;
+  width: 100%;
+  height: 160px;   /* app.js sets the real height to fit the word */
+}
+
+.footer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: 18px;
+  font-size: 15px;
+  color: rgba(255, 255, 255, .9);
+}
