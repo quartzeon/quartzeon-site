@@ -1,12 +1,12 @@
 # Quartz Eon — quartzeon.com
 
 Personal site: projects, software downloads and YouTube videos, with an admin page at `/admin`.
-Hosted on GitHub Pages. The site is the static `public/` folder; all content lives in `public/content.json` and uploaded files in `public/files/`.
+Hosted on Cloudflare Pages (project `quartzeon-site`, connected to this repo). The site is the static `public/` folder; all content lives in `public/content.json` and uploaded files in `public/files/`.
 
 ## How the admin page works
 
 - Open `quartzeon.com/admin` and sign in with a GitHub fine-grained token (see below). The token is kept only in that browser's localStorage; "Sign out" removes it.
-- Every save makes one commit to this repository (`public/content.json` plus any images or files). The `Deploy site` workflow then publishes the site, which takes about a minute.
+- Every save makes one commit to this repository (`public/content.json` plus any images or files). Cloudflare Pages then builds and publishes the site, which takes about a minute.
 - Without a token that can write to this repository, nobody can change anything.
 - Uploads: images up to 10 MB (JPG, PNG, WebP, GIF); software files up to 25 MB (the Cloudflare Pages limit). For bigger files, put them on GitHub Releases or Google Drive and use the "download link" field.
 
@@ -15,10 +15,9 @@ The repository the admin page saves to is set in `public/admin/config.js`.
 ## Set up (first time)
 
 1. Push this folder to a GitHub repository (e.g. `quartzeon-site`) on the `main` branch.
-2. Repository → Settings → Pages → Build and deployment → Source: **GitHub Actions**.
-3. Settings → Pages → Custom domain: `quartzeon.com` (the `public/CNAME` file sets it too). Turn on "Enforce HTTPS" once the certificate is ready.
-4. DNS (Cloudflare): point `quartzeon.com` at GitHub Pages — A records `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` (DNS only, grey cloud), and `www` as a CNAME to `<username>.github.io`.
-5. Create the admin token: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+2. Cloudflare → Workers & Pages → Create → Pages → Connect to Git, pick this repository, and use the settings in "Cloudflare Pages settings" below.
+3. Pages project → Custom domains: add `quartzeon.com` and `www.quartzeon.com`. Cloudflare sets the DNS itself (CNAME records to `quartzeon-site.pages.dev`).
+4. Create the admin token: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
    - Repository access: only this repository.
    - Permissions → Contents: Read and write.
 
@@ -32,7 +31,7 @@ With Supabase set up, the admin page shows "Sign in with Google" instead of the 
 4. Supabase → Authentication → URL Configuration: Site URL and Redirect URLs `https://quartzeon.com/admin/`.
 5. Supabase → Edge Functions → create a function named `github` with the code from `supabase/functions/github/index.ts`. Turn "Verify JWT" off (the function checks the sign-in itself).
 6. Edge Functions → Secrets:
-   - `GITHUB_TOKEN`: the fine-grained token from step 5 above.
+   - `GITHUB_TOKEN`: the fine-grained token from step 4 above.
    - `ADMIN_EMAIL`: the Google address allowed to edit.
    - `GITHUB_REPO`: `quartzeon/quartzeon-site`
    - `ALLOWED_ORIGIN`: `https://quartzeon.com`
@@ -56,4 +55,4 @@ find . -type f -size +25M | while read f; do p="${f#.}"; echo "$p https://raw.gi
 
 ## Cloudflare version (not in use)
 
-`functions/`, `lib/`, `schema.sql`, `wrangler.toml` and `public/_headers` are the earlier Cloudflare Pages version (D1 database + R2 storage). They are kept so the site can move back later; GitHub Pages ignores them.
+`functions/`, `lib/`, `schema.sql` and `wrangler.toml` are an earlier Cloudflare version (D1 database + R2 storage). They are not used: the Pages project's root directory is `public`, so they are never deployed.
