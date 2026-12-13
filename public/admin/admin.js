@@ -1,7 +1,9 @@
-// Quartz Eon admin. Sign in with Google (Supabase Auth). Saves go through the
-// Supabase Edge Function "github", which holds the GitHub token on the server and
-// only accepts the owner's Google account. Every save is one commit to
-// public/content.json; Cloudflare Pages puts it live about 30 seconds later.
+// Quartz Eon admin. Sign in with Google (Supabase Auth).
+// Members: list members and add/remove purchases through admin_* functions in Supabase
+//   (supabase/admin.sql); they refuse anyone who is not in public.admins.
+// Pages: saves go through the Supabase Edge Function "github", which holds the GitHub token
+//   on the server and only accepts the owner's Google account. Every save is one commit to
+//   public/content.json; Cloudflare Pages puts it live about 30 seconds later.
 (() => {
   const SUPABASE = 'https://nzlfirvzxnpkgxjfasgg.supabase.co';
   const ANON_KEY = 'sb_publishable_m_gcKWduHwAuVqXdjWPfYg_9O5Ftd_a'; // public key
@@ -20,6 +22,7 @@
 
   const $ = (id) => document.getElementById(id);
   let content = null;
+  let section = 'members';
   let head = null; // { commit, tree } the content was read at
   let current = 'home';
   let dirty = false;
@@ -77,6 +80,20 @@
     if (s) fetch(`${SUPABASE}/auth/v1/logout`, { method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${s.access}` } }).catch(() => {});
   }
 
+  /* ---------- Supabase database functions ---------- */
+  async function rpc(name, args = {}) {
+    const res = await fetch(`${SUPABASE}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await accessToken()}`, apikey: ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+      cache: 'no-store',
+    });
+    const out = await res.json().catch(() => null);
+    if (res.ok) return out;
+    const msg = (out && (out.message || out.hint)) || `Request failed (${res.status}).`;
+    throw Object.assign(new Error(msg), { status: res.status === 401 || /JWT/i.test(msg) ? 401 : res.status });
+  }
+
   /* ---------- GitHub, through the Supabase function ---------- */
   async function gh(method, path, body, accept) {
     const res = await fetch(API + path, {
@@ -120,26 +137,243 @@
     status('');
   }
 
+  function failed(e) {
+    if (e.status === 401) { writeSession(null); showSignIn(e.message); }
+    else status(e.message, 'error');
+  }
+
   async function start() {
     $('signin').hidden = true;
+    status('Loading…');
     try {
-      await load();
-      $('editor').hidden = false;
+      if (!(await rpc('is_admin'))) {
+        await signOut();
+        showSignIn('This Google account is not an admin.');
+        return;
+      }
       $('signout').hidden = false;
-      renderTabs();
-      renderFields();
-    } catch (e) {
-      if (e.status === 401) { writeSession(null); showSignIn(e.message); }
-      else status(e.message, 'error');
-    }
+      $('sections').hidden = false;
+      await show(section);
+    } catch (e) { failed(e); }
+  }
+
+  async function show(id) {
+    section = id;
+    document.querySelectorAll('.section-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.section === id));
+    $('members').hidden = id !== 'members';
+    $('editor').hidden = id !== 'pages';
+    try {
+      if (id === 'members') {
+        if (!members) await loadMembers(); else status('');
+      } else if (!content) {
+        await load();
+        renderTabs();
+        renderFields();
+      } else status(dirty ? 'Not saved' : '', dirty ? 'warn' : '');
+    } catch (e) { failed(e); }
   }
 
   function showSignIn(err = '') {
     status('');
     $('editor').hidden = true;
+    $('members').hidden = true;
+    $('sections').hidden = true;
     $('signout').hidden = true;
     $('signin').hidden = false;
     $('signin-error').textContent = err;
+  }
+
+  /* ---------- Members and purchases ---------- */
+  const GRADES = ['E', 'D', 'C', 'B', 'A'];
+  const STEP = 100;
+  const PRODUCTS = { vpn: 'VPN', vps: 'VPS', accounts: 'Accounts' };
+  let members = null;
+  let open = null; // member_id whose purchases are shown
+  const rs = (n) => 'Rs ' + Number(n || 0).toLocaleString('en-LK', { maximumFractionDigits: 2 });
+  const grade = (p) => GRADES[Math.min(GRADES.length - 1, Math.floor(p / STEP))];
+  const date = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  async function loadMembers() {
+    status('Loading members…');
+    members = await rpc('admin_members');
+    status('');
+    renderStats();
+    renderRows();
+    whoHint();
+  }
+
+  function renderStats() {
+    const pts = members.reduce((a, m) => a + m.points, 0);
+    const spent = members.reduce((a, m) => a + Number(m.spent_lkr), 0);
+    const box = (label, value) => { const d = el('div', 'stat'); d.append(el('b', '', value), el('span', '', label)); return d; };
+    $('stats').replaceChildren(
+      box('Members', members.length.toLocaleString()),
+      box('Points given', pts.toLocaleString()),
+      box('Sales', rs(spent)),
+    );
+  }
+
+  function findMember(q) {
+    q = q.trim().toLowerCase();
+    if (!q || !members) return null;
+    return members.find((m) => m.member_id.toLowerCase() === q || m.email.toLowerCase() === q) || null;
+  }
+
+  function renderRows() {
+    const q = $('search').value.trim().toLowerCase();
+    const list = members.filter((m) => !q || [m.member_id, m.email, m.name].some((v) => (v || '').toLowerCase().includes(q)));
+    if (!list.length) {
+      $('rows').replaceChildren(el('p', 'empty', members.length ? 'No member matches that.' : 'No members yet. People get an ID the first time they sign in.'));
+      return;
+    }
+    $('rows').replaceChildren(...list.map((m) => {
+      const row = el('div', 'row' + (open === m.member_id ? ' is-open' : ''));
+      const head = el('button', 'row-head');
+      head.type = 'button';
+      head.setAttribute('aria-expanded', String(open === m.member_id));
+      const g = grade(m.points);
+      const badge = el('span', 'grade', g);
+      badge.dataset.grade = g.toLowerCase();
+      const who = el('span', 'who');
+      who.append(el('b', '', m.name || m.email.split('@')[0]), el('small', '', m.email));
+      const pts = el('span', 'pts');
+      pts.append(el('b', '', m.points.toLocaleString()), el('small', '', 'points'));
+      head.append(el('span', 'mid', m.member_id), who, pts, badge);
+      head.addEventListener('click', () => { open = open === m.member_id ? null : m.member_id; renderRows(); });
+      row.append(head);
+      if (open === m.member_id) row.append(detail(m));
+      return row;
+    }));
+  }
+
+  function detail(m) {
+    const box = el('div', 'detail');
+    const facts = el('div', 'facts');
+    const fact = (k, v) => { const d = el('div'); d.append(el('span', '', k), el('b', '', v)); return d; };
+    facts.append(
+      fact('Check code', m.check_code),
+      fact('Spent', rs(m.spent_lkr)),
+      fact('Purchases', String(m.purchases)),
+      fact('Joined', date(m.joined)),
+    );
+    const actions = el('div', 'detail-actions');
+    const add = el('button', 'btn small', 'Add purchase');
+    add.type = 'button';
+    add.addEventListener('click', () => {
+      $('add-who').value = m.member_id;
+      whoHint();
+      $('add-amount').focus();
+      $('add-amount').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    const card = el('a', 'btn ghost small', 'Check card');
+    card.href = `/v/#${m.member_id}-${m.check_code}`;
+    card.target = '_blank';
+    card.rel = 'noopener';
+    actions.append(add, card);
+    const hist = el('div', 'history');
+    hist.append(el('p', 'empty', 'Loading purchases…'));
+    box.append(facts, actions, hist);
+    loadHistory(m, hist);
+    return box;
+  }
+
+  async function loadHistory(m, hist) {
+    try {
+      const rows = await rpc('admin_purchases', { p_email: m.email });
+      if (!rows.length) { hist.replaceChildren(el('p', 'empty', 'No purchases yet.')); return; }
+      const table = el('table');
+      const thead = el('thead');
+      const tr = el('tr');
+      ['Date', 'Product', 'Amount', 'Points', 'Note', ''].forEach((h) => tr.append(el('th', '', h)));
+      thead.append(tr);
+      const tbody = el('tbody');
+      rows.forEach((p) => {
+        const r = el('tr');
+        const del = el('button', 'btn danger tiny', 'Remove');
+        del.type = 'button';
+        del.addEventListener('click', async () => {
+          if (!confirm(`Remove ${PRODUCTS[p.product] || p.product} ${rs(p.amount_lkr)} from ${date(p.created_at)}?`)) return;
+          del.disabled = true;
+          try {
+            await rpc('admin_delete_purchase', { p_id: p.id });
+            status('Purchase removed.', 'ok');
+            await loadMembers();
+          } catch (e) { del.disabled = false; failed(e); }
+        });
+        const cell = el('td');
+        cell.append(del);
+        r.append(
+          el('td', '', date(p.created_at)),
+          el('td', '', PRODUCTS[p.product] || p.product),
+          el('td', 'num', rs(p.amount_lkr)),
+          el('td', 'num', p.product === 'vpn' ? '+' + Math.floor(p.amount_lkr / 10) : '–'),
+          el('td', 'note', p.note || ''),
+          cell,
+        );
+        tbody.append(r);
+      });
+      table.append(thead, tbody);
+      const wrap = el('div', 'table-wrap');
+      wrap.append(table);
+      hist.replaceChildren(wrap);
+    } catch (e) {
+      hist.replaceChildren(el('p', 'error', e.message));
+    }
+  }
+
+  // who the purchase is for: a member ID, a member's email, or any email (not signed up yet)
+  function resolveWho() {
+    const v = $('add-who').value.trim();
+    const m = findMember(v);
+    if (m) return { email: m.email, member: m };
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { email: v.toLowerCase(), member: null };
+    return null;
+  }
+
+  function whoHint() {
+    const v = $('add-who').value.trim();
+    const hint = $('add-who-hint');
+    hint.dataset.kind = '';
+    if (!v) { hint.textContent = ''; return; }
+    const r = resolveWho();
+    if (r && r.member) hint.textContent = `${r.member.name || r.member.email} · ${r.member.points} points now`;
+    else if (r) hint.textContent = 'Not a member yet. Points show once they sign in with this email.';
+    else { hint.textContent = /^[a-z][0-9]{4}$/i.test(v) ? 'No member with this ID.' : 'Type a member ID or an email.'; hint.dataset.kind = 'warn'; }
+  }
+
+  function pointsHint() {
+    const a = Number($('add-amount').value);
+    const vpn = $('add-product').value === 'vpn';
+    $('add-points').textContent = !a || a <= 0 ? '' : vpn ? `+${Math.floor(a / 10)} points` : 'No points (VPN only)';
+  }
+
+  async function addPurchase(e) {
+    e.preventDefault();
+    const who = resolveWho();
+    const amount = Number($('add-amount').value);
+    if (!who) { whoHint(); $('add-who').focus(); return; }
+    if (!amount || amount <= 0) { status('Type an amount more than 0.', 'error'); $('add-amount').focus(); return; }
+    const btn = $('add-btn');
+    btn.disabled = true;
+    status('Adding…');
+    try {
+      await rpc('admin_add_purchase', { p_email: who.email, p_product: $('add-product').value, p_amount: amount, p_note: $('add-note').value });
+      const name = who.member ? who.member.member_id : who.email;
+      $('add-amount').value = '';
+      $('add-note').value = '';
+      pointsHint();
+      if (who.member) open = who.member.member_id;
+      await loadMembers();
+      status(`Added ${rs(amount)} for ${name}.`, 'ok');
+    } catch (err) { failed(err); }
+    finally { btn.disabled = false; }
   }
 
   /* ---------- Editor ---------- */
@@ -281,10 +515,19 @@
     if (dirty && !confirm('You have changes that are not saved. Sign out anyway?')) return;
     await signOut();
     content = null;
+    members = null;
+    open = null;
     dirty = false;
     showSignIn();
   });
   $('save').addEventListener('click', save);
+  document.querySelectorAll('.section-btn').forEach((b) => b.addEventListener('click', () => show(b.dataset.section)));
+  $('add-form').addEventListener('submit', addPurchase);
+  $('add-who').addEventListener('input', whoHint);
+  $('add-amount').addEventListener('input', pointsHint);
+  $('add-product').addEventListener('change', pointsHint);
+  $('search').addEventListener('input', () => members && renderRows());
+  $('reload').addEventListener('click', () => loadMembers().catch(failed));
   window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 
   const redirectError = fromRedirect();
