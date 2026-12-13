@@ -462,3 +462,25 @@ main { flex: 1; }
   body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .page-inner { width: calc(100% - 32px); margin: 12px auto 40px; }
 }
+
+/* ---------- Lens ring on the right edge ---------- */
+:root { --lens-w: 34px; }
+/* keep page, header and footer clear of the ring (the fixed phone tab bar centres on its own) */
+body { padding-right: var(--lens-w); }
+.lens {
+  position: fixed;
+  top: 0; right: 0;
+  z-index: 5;
+  width: var(--lens-w);
+  height: 100vh;
+  height: 100dvh;
+  pointer-events: none;
+  /* round barrel: light catches the middle, the top and bottom turn away into shadow */
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .55), transparent 30%, transparent 75%, rgba(0, 0, 0, .6)),
+    linear-gradient(180deg, #000 0%, #0b0b0b 18%, #1c1c1c 50%, #0b0b0b 82%, #000 100%);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, .05);
+}
+@media (max-width: 560px) {
+  :root { --lens-w: 24px; }
+}

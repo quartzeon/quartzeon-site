@@ -366,3 +366,83 @@ const Points = (() => {
     .then((d) => { content = d; render(pageFor(location.pathname)); })
     .catch(() => {});
 })();
+
+/* ---------- Lens ring on the right edge: a round focus ring that turns as you scroll ---------- */
+(() => {
+  // focus-distance marks, like the numbers printed on a cine lens barrel
+  const MARKS = ['∞', '20', '10', '7', '5', '3', '2', '1.5', '1.2', '1', '.8', '.6', '.45', '.35'];
+  const GAP = 64;                 // px of ring surface between numbered marks
+  const TICKS = 8;                // small ticks per gap
+  const CYCLE = MARKS.length * GAP;
+  const SPEED = 0.8;              // how far the ring turns per px scrolled
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'lens';
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body.append(canvas);
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, R = 0, dpr = 1;
+
+  function size() {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    W = canvas.clientWidth;
+    H = canvas.clientHeight;
+    R = H / 2;                    // the ring is a drum whose edge fills the window height
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+  }
+
+  // the ring surface is a circle seen side on: a point s px along it sits at angle s/R,
+  // shows at height R·sin, gets squashed by cos and darker as it turns away
+  function draw() {
+    queued = false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const turn = (window.scrollY * SPEED) % CYCLE;
+    const cy = H / 2;
+    const step = GAP / TICKS;
+    const half = (Math.PI / 2) * R; // surface visible from the front
+    const fs = W < 30 ? 6.5 : 7.5;
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 ${fs}px "Segoe UI", system-ui, sans-serif`;
+
+    const first = Math.floor((turn - half) / step);
+    const last = Math.ceil((turn + half) / step);
+    for (let k = first; k <= last; k++) {
+      const a = (k * step - turn) / R;
+      if (Math.abs(a) >= Math.PI / 2) continue;
+      const c = Math.cos(a);
+      const y = cy + R * Math.sin(a);
+      const major = ((k % TICKS) + TICKS) % TICKS === 0;
+      const len = major ? (W < 30 ? 7 : 11) : (W < 30 ? 3.5 : 5);
+      const light = Math.pow(c, 1.4); // fades as the ring turns away
+      ctx.fillStyle = `rgba(255,255,255,${(major ? .6 : .3) * light})`;
+      ctx.fillRect(W - len, y - .5 * c, len, Math.max(.5, c));
+      if (major) {
+        const mark = MARKS[((k / TICKS) % MARKS.length + MARKS.length) % MARKS.length];
+        ctx.save();
+        ctx.translate(W < 30 ? 3 : 5, y);
+        ctx.scale(1, c);               // numbers flatten near the top and bottom of the ring
+        ctx.fillStyle = `rgba(255,255,255,${.7 * light})`;
+        ctx.fillText(mark, 0, 0);
+        ctx.restore();
+      }
+    }
+    // the fixed white index line every lens reads its scale against
+    const il = W < 30 ? 12 : 18;
+    ctx.shadowColor = 'rgba(255,255,255,.6)';
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(W - il, cy - .5, il, 1);
+    ctx.shadowBlur = 0;
+  }
+
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+
+  size();
+  draw();
+  window.addEventListener('scroll', later, { passive: true });
+  window.addEventListener('resize', () => { size(); later(); });
+  if (document.fonts) document.fonts.ready.then(later);
+})();
