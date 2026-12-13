@@ -359,13 +359,13 @@
     for (let y = 0; y < H; y += step)
       for (let x = 0; x < W; x += step) {
         if (img[(y * W + x) * 4 + 3] < 128) continue;
-        if (Math.random() < 0.12) continue;              // a few gaps, like scattered sand
+        if (Math.random() < 0.05) continue;              // a few gaps, like scattered sand
         const big = Math.random() < 0.08;
         dots.push({
           x: x + (Math.random() - 0.5) * step * 0.6,
           y: y + (Math.random() - 0.5) * step * 0.6,
-          r: big ? 1.3 + Math.random() * 0.9 : 0.6 + Math.random() * 0.8,
-          a: big ? 0.7 : 0.25 + Math.random() * 0.3,
+          r: big ? 1.4 + Math.random() * 0.9 : 0.8 + Math.random() * 0.8,
+          a: big ? 1 : 0.6 + Math.random() * 0.35,
           ph: Math.random() * Math.PI * 2,
           ox: 0, oy: 0, k: 0.5 + Math.random() * 0.9, sp: 0.06 + Math.random() * 0.1
         });
