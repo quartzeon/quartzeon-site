@@ -7,9 +7,9 @@
   <meta name="description" content="Quartz Eon: software, projects and videos.">
   <meta name="theme-color" content="#1a3bcc">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <link rel="icon" href="favicon.png" type="image/png">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css?v=5">
 </head>
 <body>
   <!-- Animated blue background -->
@@ -28,30 +28,30 @@
   <header class="header">
     <div class="header-inner">
       <nav class="navbar" aria-label="Main">
-        <a class="nav-btn is-active" href="#top">
+        <a class="nav-btn is-active" href="/" data-page="home">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>
           <span>Home</span>
         </a>
-        <a class="nav-btn" href="#vpn">
+        <a class="nav-btn" href="/vpn" data-page="vpn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.8 7 9 4.1-1.2 7-4.7 7-9V6z"/><rect x="9" y="11" width="6" height="4.5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg>
           <span>VPN</span>
         </a>
-        <a class="nav-btn" href="#vps">
+        <a class="nav-btn" href="/vps" data-page="vps">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01M11 7.5h5M11 16.5h5"/></svg>
           <span>VPS</span>
         </a>
-        <a class="nav-btn" href="#accounts">
+        <a class="nav-btn" href="/accounts" data-page="accounts">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5"/></svg>
           <span>Accounts</span>
         </a>
       </nav>
       <a class="avatar" href="#contact" aria-label="Contact Quartz Eon">
-        <img src="logo.png" alt="" width="28" height="28">
+        <img src="/logo.png" alt="" width="28" height="28">
       </a>
     </div>
   </header>
 
-  <main id="top"></main>
+  <main id="top" class="page" aria-live="polite"></main>
 
   <footer class="footer" id="contact">
     <canvas class="footer-word" role="img" aria-label="Quartz"></canvas>
@@ -60,6 +60,6 @@
       <span>Made in Sri Lanka</span>
     </div>
   </footer>
-  <script src="app.js?v=4" defer></script>
+  <script src="/app.js?v=5" defer></script>
 </body>
 </html>

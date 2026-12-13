@@ -1,0 +1,21 @@
+{
+  "home": {
+    "title": "",
+    "text": ""
+  },
+  "vpn": {
+    "title": "VPN",
+    "text": "Fast, private VPN access.",
+    "items": []
+  },
+  "vps": {
+    "title": "VPS",
+    "text": "Virtual private servers, ready when you are.",
+    "items": []
+  },
+  "accounts": {
+    "title": "Accounts",
+    "text": "Premium accounts.",
+    "items": []
+  }
+}

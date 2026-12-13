@@ -390,3 +390,87 @@
   build();
   let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(build, 150); });
 })();
+
+/* ---------- Pages: Home, VPN, VPS, Accounts (content from content.json) ---------- */
+(() => {
+  const main = document.querySelector('main.page');
+  const links = [...document.querySelectorAll('.nav-btn[data-page]')];
+  if (!main || !links.length) return;
+
+  const PAGES = { '/': 'home', '/vpn': 'vpn', '/vps': 'vps', '/accounts': 'accounts' };
+  let content = null;
+
+  const pageFor = (path) => PAGES[path.replace(/\/+$/, '') || '/'] || 'home';
+  const safeUrl = (u) => {
+    try { const x = new URL(u, location.origin); return /^https?:$/.test(x.protocol) ? x.href : ''; }
+    catch { return ''; }
+  };
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text) n.textContent = text;
+    return n;
+  };
+
+  function render(page) {
+    links.forEach((a) => {
+      const on = a.dataset.page === page;
+      a.classList.toggle('is-active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    const label = links.find((a) => a.dataset.page === page);
+    document.title = page === 'home' ? 'Quartz Eon' : `${label ? label.textContent.trim() : ''} · Quartz Eon`;
+
+    main.replaceChildren();
+    const data = content && content[page];
+    if (!data) return;
+
+    const wrap = el('section', 'page-inner');
+    if (data.title) wrap.append(el('h1', 'page-title', data.title));
+    if (data.text) wrap.append(el('p', 'page-text', data.text));
+
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (items.length) {
+      const grid = el('div', 'cards');
+      items.forEach((it) => {
+        const card = el('article', 'card');
+        if (it.name) card.append(el('h2', 'card-name', it.name));
+        if (it.price) card.append(el('p', 'card-price', it.price));
+        const feats = Array.isArray(it.features) ? it.features.filter(Boolean) : [];
+        if (feats.length) {
+          const ul = el('ul', 'card-features');
+          feats.forEach((f) => ul.append(el('li', '', f)));
+          card.append(ul);
+        }
+        const href = safeUrl(it.link || '');
+        if (href) {
+          const a = el('a', 'card-btn', it.button || 'Get it');
+          a.href = href;
+          if (new URL(href).origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; }
+          card.append(a);
+        }
+        grid.append(card);
+      });
+      wrap.append(grid);
+    } else if (page !== 'home') {
+      wrap.append(el('p', 'page-soon', 'Coming soon.'));
+    }
+    if (wrap.childElementCount) main.append(wrap);
+  }
+
+  links.forEach((a) => a.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    const path = a.getAttribute('href');
+    if (path !== location.pathname) history.pushState(null, '', path);
+    render(pageFor(path));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+  window.addEventListener('popstate', () => render(pageFor(location.pathname)));
+
+  render(pageFor(location.pathname));
+  fetch('/content.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { content = d; render(pageFor(location.pathname)); })
+    .catch(() => {});
+})();
