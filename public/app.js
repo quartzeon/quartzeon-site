@@ -224,13 +224,10 @@
 
 /* ---------- Quartz Points card: points from VPN purchases (sign-in lives on /login) ---------- */
 const Points = (() => {
-  // tiers by points; points themselves are worked out in Supabase (my_points)
-  const TIERS = [
-    { name: 'Bronze', at: 0 },
-    { name: 'Silver', at: 500 },
-    { name: 'Gold', at: 1500 },
-    { name: 'Platinum', at: 5000 },
-  ];
+  // five grades, lowest first; every 100 points moves you up one grade and the count starts again at 0.
+  // total points are worked out in Supabase (my_points)
+  const GRADES = ['E', 'D', 'C', 'B', 'A'];
+  const STEP = 100;
   const auth = window.QEAuth;
 
   const el = (tag, cls, text) => {
@@ -239,24 +236,15 @@ const Points = (() => {
     if (text != null) n.textContent = text;
     return n;
   };
-  const NS = 'http://www.w3.org/2000/svg';
-  const badgeIcon = document.createElementNS(NS, 'svg');
-  badgeIcon.setAttribute('viewBox', '0 0 24 24');
-  badgeIcon.setAttribute('aria-hidden', 'true');
-  const crown = document.createElementNS(NS, 'path');
-  crown.setAttribute('d', 'M4 8l4 3.5L12 5l4 6.5L20 8l-1.6 10H5.6z');
-  badgeIcon.append(crown);
 
   const card = el('section', 'pts');
   card.setAttribute('aria-label', 'Quartz Points');
   const top = el('div', 'pts-top');
-  const badge = el('div', 'pts-badge');
-  badge.append(badgeIcon);
   const head = el('div', 'pts-head');
   const who = el('p', 'pts-who');
   head.append(el('h2', 'pts-title', 'Quartz Points'), who);
   const tier = el('span', 'pts-tier');
-  top.append(badge, head, tier);
+  top.append(head, tier);
 
   const bal = el('div', 'pts-bal');
   const num = el('span', 'pts-num', '0');
@@ -272,17 +260,19 @@ const Points = (() => {
   card.append(top, bal, bar, next);
 
   function paint(name, p) {
-    let i = 0;
-    while (i + 1 < TIERS.length && p >= TIERS[i + 1].at) i++;
-    const cur = TIERS[i], nx = TIERS[i + 1];
-    const pct = nx ? Math.min(100, ((p - cur.at) / (nx.at - cur.at)) * 100) : 100;
-    num.textContent = p.toLocaleString('en-US');
-    tier.textContent = cur.name;
+    const i = Math.min(GRADES.length - 1, Math.floor(p / STEP));
+    const isTop = i === GRADES.length - 1;
+    const inGrade = p - i * STEP; // back to 0 on each new grade; keeps counting once at A
+    const pct = Math.min(100, (inGrade / STEP) * 100);
+    num.textContent = inGrade.toLocaleString('en-US');
+    tier.textContent = 'Grade ' + GRADES[i];
+    card.dataset.grade = GRADES[i].toLowerCase();
     fill.style.width = pct + '%';
     bar.setAttribute('aria-valuenow', String(Math.round(pct)));
     who.textContent = name || 'Buy a VPN to start earning points';
     next.textContent = !p ? 'Every Rs 100 on a VPN gives you 10 points'
-      : nx ? `${(nx.at - p).toLocaleString('en-US')} points to ${nx.name}` : 'Top tier reached';
+      : isTop ? 'Top grade reached'
+      : `${STEP - inGrade} points to Grade ${GRADES[i + 1]}`;
   }
 
   paint('', 0);
