@@ -242,7 +242,9 @@ const Points = (() => {
   const top = el('div', 'pts-top');
   const head = el('div', 'pts-head');
   const who = el('p', 'pts-who');
-  head.append(el('h2', 'pts-title', 'Quartz Points'), who);
+  const idTag = el('p', 'pts-id');
+  idTag.hidden = true;
+  head.append(el('h2', 'pts-title', 'Quartz Points'), who, idTag);
   const tier = el('span', 'pts-tier');
   top.append(head, tier);
 
@@ -275,9 +277,18 @@ const Points = (() => {
       : `${STEP - inGrade} points to Grade ${GRADES[i + 1]}`;
   }
 
+  function showId(id) {
+    idTag.hidden = !id;
+    idTag.replaceChildren('ID ', el('b', '', id));
+  }
+
   paint('', 0);
   if (auth && auth.signedIn()) {
-    Promise.all([auth.user(), auth.points()]).then(([u, p]) => { if (u) paint(u.name, p); });
+    Promise.all([auth.user(), auth.points(), auth.memberId()]).then(([u, p, id]) => {
+      if (!u) return;
+      paint(u.name, p);
+      showId(id);
+    });
   }
   return { card };
 })();
@@ -369,11 +380,9 @@ const Points = (() => {
 
 /* ---------- Lens ring on the right edge: a round focus ring that turns as you scroll ---------- */
 (() => {
-  // focus-distance marks, like the numbers printed on a cine lens barrel
-  const MARKS = ['∞', '20', '10', '7', '5', '3', '2', '1.5', '1.2', '1', '.8', '.6', '.45', '.35'];
+  // numbered marks: 0 sits on the index line at the top of the page and they count up both ways (… 2 1 0 1 2 …)
   const GAP = 64;                 // px of ring surface between numbered marks
   const TICKS = 8;                // small ticks per gap
-  const CYCLE = MARKS.length * GAP;
   const SPEED = 0.8;              // how far the ring turns per px scrolled
 
   const canvas = document.createElement('canvas');
@@ -398,7 +407,7 @@ const Points = (() => {
     queued = false;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const turn = (window.scrollY * SPEED) % CYCLE;
+    const turn = window.scrollY * SPEED;
     const cy = H / 2;
     const step = GAP / TICKS;
     const half = (Math.PI / 2) * R; // surface visible from the front
@@ -419,7 +428,7 @@ const Points = (() => {
       ctx.fillStyle = `rgba(255,255,255,${(major ? .6 : .3) * light})`;
       ctx.fillRect(W - len, y - .5 * c, len, Math.max(.5, c));
       if (major) {
-        const mark = MARKS[((k / TICKS) % MARKS.length + MARKS.length) % MARKS.length];
+        const mark = String(Math.abs(k / TICKS));
         ctx.save();
         ctx.translate(W < 30 ? 3 : 5, y);
         ctx.scale(1, c);               // numbers flatten near the top and bottom of the ring

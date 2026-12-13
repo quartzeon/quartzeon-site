@@ -22,6 +22,16 @@
     lead.textContent = `Signed in as ${u.email}`;
     delete lead.dataset.kind;
 
+    auth.memberId().then((id) => {
+      if (!id) return;
+      const tag = document.createElement('p');
+      tag.className = 'member-id';
+      const b = document.createElement('b');
+      b.textContent = id;
+      tag.append('Your ID ', b);
+      lead.after(tag);
+    });
+
     const home = document.createElement('a');
     home.className = 'btn btn-dark';
     home.href = '/';

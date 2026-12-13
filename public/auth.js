@@ -65,6 +65,12 @@ window.QEAuth = (() => {
 
   const points = async () => Math.max(0, Math.floor(Number(await api('/rest/v1/rpc/my_points', { method: 'POST', body: '{}' })) || 0));
 
+  // the customer's own ID (one letter + 4 digits, e.g. K4821); Supabase makes it on first ask
+  const memberId = async () => {
+    const v = await api('/rest/v1/rpc/my_member_id', { method: 'POST', body: '{}' });
+    return typeof v === 'string' && /^[A-Z][0-9]{4}$/.test(v) ? v : '';
+  };
+
   function signIn(back = '/login/') {
     location.href = `${SUPABASE}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + back)}`;
   }
@@ -75,5 +81,5 @@ window.QEAuth = (() => {
     if (s) fetch(`${SUPABASE}/auth/v1/logout`, { method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${s.access}` } }).catch(() => {});
   }
 
-  return { signedIn: () => !!read(), user, points, signIn, signOut, error: () => error };
+  return { signedIn: () => !!read(), user, points, memberId, signIn, signOut, error: () => error };
 })();
