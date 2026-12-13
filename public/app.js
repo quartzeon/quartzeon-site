@@ -230,11 +230,11 @@
     W = cv.clientWidth;
     if (!W) return;
 
-    // size the word to fill the full width, then fit the canvas height to it
+    // size the word to about half the width (centred), then fit the canvas height to it
     const font = s => `800 ${s}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`;
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = font(100);
-    const size = Math.floor(100 * W / meas.measureText(WORD).width * 0.98);
+    const size = Math.floor(100 * W / meas.measureText(WORD).width * 0.55);
     meas.font = font(size);
     const m = meas.measureText(WORD);
     const top = m.actualBoundingBoxAscent, bot = m.actualBoundingBoxDescent;
