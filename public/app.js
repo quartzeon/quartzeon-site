@@ -37,8 +37,8 @@
       float tt = t * 0.32;
 
       // base: darker at the top-left, brighter blue to the bottom-right
-      vec3 dark = vec3(0.05, 0.11, 0.50);
-      vec3 mid  = vec3(0.09, 0.20, 0.78);
+      vec3 dark = vec3(0.07, 0.16, 0.64);
+      vec3 mid  = vec3(0.10, 0.23, 0.84);
       vec3 hi   = vec3(0.17, 0.33, 0.97);
       float g = clamp(uv.x * 0.65 + uv.y * 0.35, 0.0, 1.0);
       vec3 col = mix(dark, mid, smoothstep(0.0, 0.55, g));
@@ -48,21 +48,25 @@
       float glow = exp(-length((uv - vec2(1.05, 1.05 + 0.04 * sin(tt))) * vec2(1.4, 1.8)) * 2.2);
       col += vec3(0.07, 0.12, 0.36) * glow;
 
-      // back ribbon, high and faint
-      float y3 = 0.30 - 0.12 * uv.x + 0.07 * sin(x * 0.9 - tt * 0.8 + 4.0) + 0.02 * sin(x * 2.4 - tt * 1.3);
-      col = ribbon(col, uv.y - y3, vec3(0.14, 0.27, 0.86), 0.25, 0.22, 4.5);
+      // top ribbon, right under the header
+      float y4 = 0.12 - 0.08 * uv.x + 0.06 * sin(x * 0.8 - tt * 0.75 + 5.5) + 0.02 * sin(x * 2.1 - tt * 1.2);
+      col = ribbon(col, uv.y - y4, vec3(0.15, 0.29, 0.90), 0.32, 0.55, 4.0);
+
+      // upper ribbon
+      float y3 = 0.34 - 0.12 * uv.x + 0.07 * sin(x * 0.9 - tt * 0.8 + 4.0) + 0.02 * sin(x * 2.4 - tt * 1.3);
+      col = ribbon(col, uv.y - y3, vec3(0.16, 0.30, 0.92), 0.34, 0.60, 3.8);
 
       // middle ribbon
-      float y2 = 0.50 - 0.14 * uv.x + 0.09 * sin(x * 1.05 - tt * 0.9 + 2.0) + 0.03 * sin(x * 2.2 - tt * 1.4);
-      col = ribbon(col, uv.y - y2, vec3(0.16, 0.30, 0.92), 0.28, 0.30, 3.5);
+      float y2 = 0.56 - 0.14 * uv.x + 0.09 * sin(x * 1.05 - tt * 0.9 + 2.0) + 0.03 * sin(x * 2.2 - tt * 1.4);
+      col = ribbon(col, uv.y - y2, vec3(0.18, 0.33, 0.95), 0.38, 0.65, 3.2);
 
       // front ribbon: the big glossy sweep near the bottom
-      float y1 = 0.78 - 0.18 * uv.x + 0.11 * sin(x * 1.25 - tt * 1.0 + 0.6) + 0.035 * sin(x * 2.7 - tt * 1.6);
+      float y1 = 0.82 - 0.18 * uv.x + 0.11 * sin(x * 1.25 - tt * 1.0 + 0.6) + 0.035 * sin(x * 2.7 - tt * 1.6);
       col = ribbon(col, uv.y - y1, vec3(0.22, 0.38, 0.98), 0.55, 0.70, 2.0);
 
       // gentle vignette so the edges sit deeper
       vec2 v = uv - 0.5;
-      col *= 1.0 - 0.18 * dot(v, v);
+      col *= 1.0 - 0.08 * dot(v, v);
       return col;
     }
 
@@ -140,111 +144,6 @@
 })();
 
 
-/* A small drop of glass stretches out of the profile bubble toward the pointer,
-   joined by a liquid neck, and springs back in when the pointer pulls away. */
-(() => {
-  const ball = document.querySelector('.avatar');
-  const drop = document.querySelector('.drop');
-  if (!ball || !drop) return;
-  const rim = drop.querySelector('path');
-  const fine = matchMedia('(pointer: fine)');
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
-
-  const BOX = 220, C = BOX / 2;   // drop layer is centred on the bubble
-  const R1 = 32;                  // bubble radius
-  const R2 = 14;                  // the small drop, sitting around the pointer
-  const REACH = R1 + 22;          // pull only when the pointer is right next to the bubble
-  const MAX = REACH;              // furthest the drop stretches before letting go
-
-  let px = 0, py = 0, near = false;
-  let dx = 0, dy = 0, vx = 0, vy = 0;   // drop centre, relative to bubble centre
-  let raf = 0;
-
-  const place = () => {
-    const b = ball.getBoundingClientRect();
-    const h = drop.parentElement.getBoundingClientRect();
-    drop.style.left = (b.left - h.left + b.width / 2 - C) + 'px';
-    drop.style.top = (b.top - h.top + b.height / 2 - C) + 'px';
-    return [b.left + b.width / 2, b.top + b.height / 2];
-  };
-
-  const pt = (x, y, a, r) => [x + r * Math.cos(a), y + r * Math.sin(a)];
-  const f = (p) => p[0].toFixed(2) + ' ' + p[1].toFixed(2);
-
-  // metaball bridge between the bubble and the drop (after Hiroyuki Sato)
-  const shape = () => {
-    const d = Math.hypot(dx, dy);
-    if (d <= R1 - R2 + 0.5) return null;
-    const c2x = C + dx, c2y = C + dy, v = 0.55, hs = 2.4;
-    let u1 = 0, u2 = 0;
-    if (d < R1 + R2) {
-      u1 = Math.acos((R1 * R1 + d * d - R2 * R2) / (2 * R1 * d));
-      u2 = Math.acos((R2 * R2 + d * d - R1 * R1) / (2 * R2 * d));
-    }
-    const ab = Math.atan2(dy, dx);
-    const spread = Math.acos((R1 - R2) / d);
-    const a1 = ab + u1 + (spread - u1) * v;
-    const a2 = ab - u1 - (spread - u1) * v;
-    const a3 = ab + Math.PI - u2 - (Math.PI - u2 - spread) * v;
-    const a4 = ab - Math.PI + u2 + (Math.PI - u2 - spread) * v;
-    const p1 = pt(C, C, a1, R1), p2 = pt(C, C, a2, R1);
-    const p3 = pt(c2x, c2y, a3, R2), p4 = pt(c2x, c2y, a4, R2);
-    const k0 = Math.min(v * hs, Math.hypot(p1[0] - p3[0], p1[1] - p3[1]) / (R1 + R2));
-    const k = k0 * Math.min(1, (d * 2) / (R1 + R2));
-    const h1 = pt(p1[0], p1[1], a1 - Math.PI / 2, R1 * k);
-    const h2 = pt(p2[0], p2[1], a2 + Math.PI / 2, R1 * k);
-    const h3 = pt(p3[0], p3[1], a3 + Math.PI / 2, R2 * k);
-    const h4 = pt(p4[0], p4[1], a4 - Math.PI / 2, R2 * k);
-    const big = (a3 - a4) > Math.PI ? 1 : 0;
-    const edge = `M ${f(p1)} C ${f(h1)} ${f(h3)} ${f(p3)} A ${R2} ${R2} 0 ${big} 0 ${f(p4)} C ${f(h4)} ${f(h2)} ${f(p2)}`;
-    // close along the bubble so the drop never overlaps the bubble's own glass
-    return [edge, `${edge} A ${R1} ${R1} 0 0 1 ${f(p1)} Z`];
-  };
-
-  const step = () => {
-    let tx = 0, ty = 0;
-    if (near) {
-      const [cx, cy] = place();
-      const ox = px - cx, oy = py - cy, od = Math.hypot(ox, oy);
-      if (od > R1) {
-        // the drop's centre follows the pointer itself, up to MAX, then lets go
-        const w = Math.min(od, MAX);
-        tx = ox / od * w; ty = oy / od * w;
-      }
-    }
-    // springy, so the drop wobbles as it slips back in
-    const k = near ? 0.014 : 0.005;          // soft, slow-motion spring (slower still going back in)
-    vx = (vx + (tx - dx) * k) * 0.87;
-    vy = (vy + (ty - dy) * k) * 0.87;
-    dx += vx; dy += vy;
-
-    const s = shape();
-    if (s) {
-      drop.style.clipPath = `path('${s[1]}')`;
-      rim.setAttribute('d', s[0]);
-      drop.classList.add('is-out');
-    } else {
-      drop.classList.remove('is-out');
-    }
-    const resting = !near && Math.abs(dx) + Math.abs(dy) + Math.abs(vx) + Math.abs(vy) < 0.02;
-    if (resting) { dx = dy = vx = vy = 0; drop.classList.remove('is-out'); raf = 0; return; }
-    raf = requestAnimationFrame(step);
-  };
-  const wake = () => { if (!raf) raf = requestAnimationFrame(step); };
-
-  addEventListener('pointermove', (e) => {
-    if (!fine.matches || still.matches) return;
-    px = e.clientX; py = e.clientY;
-    const [cx, cy] = place();
-    const d = Math.hypot(px - cx, py - cy);
-    const wasNear = near;
-    near = d < REACH;
-    if (near || wasNear) wake();
-  }, { passive: true });
-  document.addEventListener('pointerleave', () => { near = false; wake(); });
-  addEventListener('resize', place);
-})();
-
 /* ---------- Dot grid: dots near the mouse light up, then fade back ---------- */
 (() => {
   const cv = document.querySelector('.bg-dots');
@@ -312,7 +211,7 @@
   document.addEventListener('pointerleave', () => { mx = my = -9999; wake(); });
 })();
 
-/* ---------- Footer: "Quartz." drawn out of dots that sparkle here and there ---------- */
+/* ---------- Footer: "Quartz." drawn out of dots, with glints drifting down through it ---------- */
 (() => {
   const cv = document.querySelector('.footer-word');
   if (!cv) return;
@@ -355,6 +254,7 @@
     const img = o.getImageData(0, 0, W, H).data;
 
     const step = Math.max(4, Math.round(size / 42));   // spacing of the dots
+    STEP = step;
     dots = [];
     for (let y = 0; y < H; y += step)
       for (let x = 0; x < W; x += step) {
@@ -365,7 +265,7 @@
           x: x + (Math.random() - 0.5) * step * 0.6,
           y: y + (Math.random() - 0.5) * step * 0.6,
           r: big ? 1.4 + Math.random() * 0.9 : 0.8 + Math.random() * 0.8,
-          a: big ? 1 : 0.6 + Math.random() * 0.35,
+          a: big ? 1 : 0.5 + Math.random() * 0.35,
           ph: Math.random() * Math.PI * 2,
           ox: 0, oy: 0, k: 0.5 + Math.random() * 0.9, sp: 0.06 + Math.random() * 0.1
         });
@@ -373,12 +273,27 @@
     draw(performance.now());
   }
 
-  // sparkles: random dots here and there flash bright, then fade
+  // sparkles that drift down: a little glint slides down through the letters,
+  // lighting the dots it passes so they twinkle on and then fade behind it
+  let sparks = [], spawnIn = 0, STEP = 5;
   function sparkle(dt) {
-    const n = Math.random() < dots.length * dt * 0.006 ? Math.ceil(dots.length * dt * 0.006) : 0;
-    for (let i = 0; i < n; i++) {
+    spawnIn -= dt;
+    if (spawnIn <= 0 && dots.length) {
       const d = dots[(Math.random() * dots.length) | 0];
-      if (d && !(d.lit > 0.1)) { d.lit = 1; d.fade = 0.8 + Math.random() * 1.6; }
+      sparks.push({ x: d.x, y: d.y, vy: STEP * (4 + Math.random() * 5), life: 1.6 + Math.random() * 1.8 });
+      spawnIn = 0.12 + Math.random() * 0.25;
+    }
+    sparks = sparks.filter(p => (p.life -= dt) > 0 && p.y < H + 10);
+    for (const p of sparks) {
+      p.y += p.vy * dt;
+      for (const d of dots) {
+        const dx = d.x - p.x, dy = d.y - p.y;
+        const rx = STEP * 0.8, ry = STEP * 0.6;
+        if (dx > -rx && dx < rx && dy > -ry && dy < ry) {
+          const on = Math.min(1, p.life) * (1 - Math.abs(dx) / rx);
+          if (on > (d.lit || 0)) { d.lit = on; d.fade = 0.9 + Math.random() * 0.8; }
+        }
+      }
     }
     for (const d of dots) if (d.lit > 0) d.lit = Math.max(0, d.lit - dt * d.fade);
   }
@@ -387,7 +302,7 @@
     const t = (now - t0) / 1000;
     ctx.clearRect(0, 0, W, H);
     for (const d of dots) {
-      const tw = 0.75 + 0.25 * Math.sin(t * 1.6 + d.ph);   // soft twinkle
+      const tw = 0.75 + 0.25 * Math.sin(t * 0.8 + d.ph);   // soft twinkle
       const L = d.lit || 0;
       const x = d.x + d.ox, y = d.y + d.oy;
       ctx.globalAlpha = Math.min(1, d.a * tw + L * 0.9);
@@ -395,6 +310,12 @@
       ctx.beginPath();
       ctx.arc(x, y, d.r, 0, Math.PI * 2);
       ctx.fill();
+      if (L > 0.05) {                                      // soft glint around a sparkling dot
+        ctx.globalAlpha = L * 0.35;
+        ctx.beginPath();
+        ctx.arc(x, y, d.r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -434,4 +355,38 @@
   document.addEventListener('pointerleave', () => { mx = my = -9999; });
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 150); });
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(build);
+})();
+
+/* ---------- Header: liquid glass lens map (edges refract, centre stays clear) ---------- */
+(() => {
+  const nav = document.querySelector('.navbar');
+  const img = document.getElementById('glass-map');
+  if (!nav || !img || !CSS.supports('backdrop-filter', 'url(#glass)')) return;
+  function build() {
+    const r = nav.getBoundingClientRect();
+    const w = Math.round(r.width), h = Math.round(r.height);
+    if (!w || !h) return;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h), px = im.data;
+    const rad = h / 2, bezel = Math.min(18, rad);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      // distance to the pill edge and the outward direction
+      const cx = Math.min(Math.max(x + .5, rad), w - rad), cy = h / 2;
+      let dx = x + .5 - cx, dy = y + .5 - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      const d = rad - len;                       // 0 at edge, grows inward
+      let s = d < bezel ? Math.pow(1 - Math.max(d, 0) / bezel, 2) : 0;
+      dx /= len; dy /= len;
+      const i = (y * w + x) * 4;
+      px[i] = 128 + dx * s * 127;
+      px[i + 1] = 128 + dy * s * 127;
+      px[i + 2] = 128; px[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    img.setAttribute('href', c.toDataURL());
+    img.setAttribute('width', w); img.setAttribute('height', h);
+    nav.classList.add('has-lens');
+  }
+  build();
+  let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(build, 150); });
 })();
