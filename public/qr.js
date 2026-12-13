@@ -1,8 +1,10 @@
-/* Tiny QR code maker (no library): version 1, error level L, byte mode, up to 17 characters.
-   Enough for a member ID like "M9364". Returns a 21×21 grid of true (dark) / false (light).
+/* Tiny QR code maker (no library): versions 1–4, error level L, byte mode, up to 78 bytes.
+   Enough for a card link like "https://quartzeon.com/v/#M9364-7KQ2XA". Returns a square grid of
+   true (dark) / false (light), 21 to 33 wide; the smallest version that fits is used.
    Follows the QR spec; the Reed–Solomon and layout steps are the same as Nayuki's reference code. */
 window.QEQR = (() => {
-  const SIZE = 21, DATA = 19, ECC = 7;
+  // per version (1–4, level L, one block each): data codewords, error codewords, alignment centre
+  const VERSIONS = [[19, 7, 0], [34, 10, 18], [55, 15, 22], [80, 20, 26]];
 
   const mul = (x, y) => {
     let z = 0;
@@ -37,9 +39,7 @@ window.QEQR = (() => {
     return r;
   }
 
-  function codewords(text) {
-    const bytes = [...new TextEncoder().encode(text)];
-    if (bytes.length > 17) throw new Error('QR text too long');
+  function codewords(bytes, DATA, ECC) {
     const bits = [];
     const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
     put(0b0100, 4);              // byte mode
@@ -54,6 +54,11 @@ window.QEQR = (() => {
   }
 
   function make(text) {
+    const bytes = [...new TextEncoder().encode(text)];
+    const v = VERSIONS.findIndex(([data]) => bytes.length <= data - 2);
+    if (v < 0) throw new Error('QR text too long');
+    const [DATA, ECC, ALIGN] = VERSIONS[v];
+    const SIZE = 21 + v * 4;
     const m = Array.from({ length: SIZE }, () => new Array(SIZE).fill(false));
     const fn = Array.from({ length: SIZE }, () => new Array(SIZE).fill(false));
     const set = (x, y, dark) => { m[y][x] = dark; fn[y][x] = true; };
@@ -69,6 +74,12 @@ window.QEQR = (() => {
           const d = Math.max(Math.abs(dx), Math.abs(dy));
           set(x, y, d !== 2 && d !== 4);
         }
+      }
+    }
+    // the small alignment square (versions 2 and up)
+    if (ALIGN) {
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) set(ALIGN + dx, ALIGN + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
       }
     }
     // format info: error level L (01), mask 0
@@ -87,7 +98,7 @@ window.QEQR = (() => {
     set(8, SIZE - 8, true); // the one always-dark module
 
     // data in a zigzag from the bottom right, mask 0 ((x + y) even flips)
-    const data = codewords(text);
+    const data = codewords(bytes, DATA, ECC);
     let i = 0;
     for (let right = SIZE - 1; right >= 1; right -= 2) {
       if (right === 6) right = 5;
@@ -109,7 +120,7 @@ window.QEQR = (() => {
   function svg(text) {
     const grid = make(text);
     const NS = 'http://www.w3.org/2000/svg';
-    const q = 2, n = SIZE + q * 2;
+    const q = 2, n = grid.length + q * 2;
     const el = document.createElementNS(NS, 'svg');
     el.setAttribute('viewBox', `0 0 ${n} ${n}`);
     el.setAttribute('shape-rendering', 'crispEdges');

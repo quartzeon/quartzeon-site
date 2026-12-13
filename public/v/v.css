@@ -1,0 +1,161 @@
+/* Quartz Eon card check (/v/): same white page and panel as /login, plus the card face */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: #1d1f2b;
+  background:
+    radial-gradient(60% 50% at 50% 42%, rgba(140, 136, 255, .10), transparent 70%),
+    #ffffff;
+  -webkit-font-smoothing: antialiased;
+}
+
+.shell {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.panel {
+  position: relative;
+  width: min(380px, 100%);
+  padding: 30px 28px 22px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(180deg, #f8f8fc 0%, #eef0f7 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgba(29, 31, 43, .06),
+    0 30px 70px rgba(52, 56, 140, .16),
+    0 6px 16px rgba(52, 56, 140, .06);
+  animation: rise .7s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(16px) scale(.98); }
+  to   { opacity: 1; transform: none; }
+}
+
+.close {
+  position: absolute;
+  top: 12px; right: 12px;
+  display: grid;
+  place-items: center;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  color: #8a8da0;
+  transition: background .2s ease, color .2s ease;
+}
+.close:hover { background: rgba(29, 31, 43, .06); color: #1d1f2b; }
+.close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  background: linear-gradient(90deg, #6a66e6, #3c3fc0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lead {
+  max-width: 270px;
+  margin: 8px auto 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6c6f82;
+}
+.lead[data-kind="error"] { color: #c43d3d; }
+.btn:focus-visible, .close:focus-visible, .visit:focus-visible {
+  outline: 3px solid rgba(106, 102, 230, .5);
+  outline-offset: 3px;
+}
+
+.visit {
+  display: inline-block;
+  margin-top: 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: #8a8da0;
+}
+.visit:hover { color: #1d1f2b; }
+
+/* short screens / small phones */
+
+/* ---- card check ---- */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.ask { display: flex; gap: 8px; margin-top: 22px; }
+.ask input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  font: 600 16px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .08em;
+  color: #1d1f2b;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 31, 43, .12);
+}
+.ask input:focus-visible { outline: 2px solid #6b66f0; outline-offset: 1px; }
+.btn {
+  height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  font: 600 15px/1 inherit;
+  font-family: inherit;
+  color: #fff;
+  background: #1d1f2b;
+  cursor: pointer;
+}
+.btn:hover { background: #2a2d3e; }
+
+.result { margin-top: 20px; }
+.verdict { margin: 0; font-size: 17px; font-weight: 700; }
+.result[data-kind="good"] .verdict { color: #0f8a5f; }
+.result[data-kind="bad"] .verdict { color: #c2343b; }
+.result[data-kind="wait"] .verdict { color: #6b6f85; }
+.note { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: #6b6f85; }
+
+/* the same card face and security print as on the member's points card */
+.vcard {
+  --glow: 200, 210, 222;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 1.586;
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  text-align: left;
+  color: #fff;
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgba(var(--glow), .3), transparent 60%),
+    linear-gradient(145deg, #1a1c22, #0b0c0e 75%);
+  box-shadow: inset 0 0 0 1px rgba(var(--glow), .28), 0 16px 34px rgba(0, 0, 0, .25);
+}
+.vcard[hidden] { display: none; }
+.vcard > * { position: relative; z-index: 1; }
+.vcard > .qe-marks { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; }
+.vcard-brand { font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: rgba(var(--glow), .9); }
+.vcard-id { font: 700 26px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .14em; }
+.vcard-foot { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .6); }
+.qe-wave, .qe-rose { fill: none; stroke: rgba(var(--glow), .10); stroke-width: .45; }
+.qe-rose { stroke: rgba(var(--glow), .2); stroke-width: .35; }
+.qe-crystal { fill: rgba(var(--glow), .45); }
+.qe-micro { font: 600 3.6px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .06em; fill: rgba(var(--glow), .34); }

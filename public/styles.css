@@ -374,6 +374,19 @@ main { flex: 1; }
   box-shadow: 0 0 0 26px rgba(var(--glow), .03), 0 0 0 27px rgba(var(--glow), .08);
   pointer-events: none;
 }
+/* security print from marks.js: sits under everything on the card */
+.pts > * { position: relative; z-index: 1; }
+.pts > .qe-marks { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+.qe-wave, .qe-rose { fill: none; stroke: rgba(var(--glow), .10); stroke-width: .45; }
+.qe-rose { stroke: rgba(var(--glow), .2); stroke-width: .35; }
+.qe-crystal { fill: rgba(var(--glow), .45); }
+.qe-micro {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 3.6px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  fill: rgba(var(--glow), .34);
+}
 .pts-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pts-title {
   margin: 0;
@@ -408,7 +421,7 @@ main { flex: 1; }
 }
 /* the chip turned into the member's QR code: same gold plate, dark squares on top */
 .pts-chip.is-qr {
-  width: 56px; height: 56px;
+  width: 64px; height: 64px;
   border-radius: 7px;
   background: linear-gradient(135deg, #fff, var(--gold) 120%);
 }
@@ -428,6 +441,16 @@ main { flex: 1; }
   letter-spacing: .32em;
   color: #fff;
   text-shadow: 0 1px 0 rgba(0, 0, 0, .6), 0 0 18px rgba(var(--glow), .35);
+}
+/* the check code, small after the ID */
+.pts-code {
+  margin-left: .5em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .2em;
+  color: rgba(var(--glow), .75);
+  text-shadow: none;
+  vertical-align: middle;
 }
 .pts-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 14px; }
 .pts-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -476,7 +499,7 @@ main { flex: 1; }
   .pts { padding: 18px 20px; border-radius: 16px; }
   .pts-chips { margin-top: 12px; }
   .pts-chip { width: 36px; height: 27px; }
-  .pts-chip.is-qr { width: 50px; height: 50px; }
+  .pts-chip.is-qr { width: 56px; height: 56px; }
   .pts-id { font-size: 20px; }
   .pts-num { font-size: 19px; }
   .pts-who { font-size: 13px; }

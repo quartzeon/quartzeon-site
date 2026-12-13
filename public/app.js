@@ -275,7 +275,13 @@ const Points = (() => {
   bal.append(el('span', 'pts-label', 'Points'), num);
   foot.append(holder, bal);
 
-  card.append(top, chipRow, idTag, foot);
+  // security print (wavy lines, rosette, microtext) drawn from the member ID; see marks.js
+  const marks = () => (window.QEMarks ? window.QEMarks.layer(idTag.dataset.id || '') : document.createComment(''));
+  let print = marks();
+  const code = el('span', 'pts-code');
+  code.setAttribute('aria-label', 'Check code');
+
+  card.append(print, top, chipRow, idTag, foot);
 
   const bar = el('div', 'pts-bar');
   const fill = el('div', 'pts-fill');
@@ -302,26 +308,34 @@ const Points = (() => {
       : `${STEP - inGrade} points to Grade ${GRADES[i + 1]}`;
   }
 
-  // the chip becomes the member's own QR code: scanning it reads their ID
-  function showId(id) {
+  // the member's ID, their check code, their own print, and the chip becomes a QR code that opens
+  // quartzeon.com/v/#ID-CODE: that page asks Supabase whether this card is real
+  function showId(id, check) {
     if (!id) return;
+    idTag.dataset.id = id;
     idTag.textContent = id;
+    const fresh = marks();
+    print.replaceWith(fresh);
+    print = fresh;
+    if (!check) return;
+    code.textContent = check;
+    idTag.append(code);
     if (!window.QEQR) return;
     try {
-      chip.replaceChildren(window.QEQR.svg(id));
+      chip.replaceChildren(window.QEQR.svg(`${location.origin}/v/#${id}-${check}`));
       chip.classList.add('is-qr');
       chip.removeAttribute('aria-hidden');
       chip.setAttribute('role', 'img');
-      chip.setAttribute('aria-label', 'QR code of member ID ' + id);
+      chip.setAttribute('aria-label', `QR code: check card ${id} on quartzeon.com`);
     } catch { /* keep the plain chip */ }
   }
 
   paint('', 0);
   if (auth && auth.signedIn()) {
-    Promise.all([auth.user(), auth.points(), auth.memberId()]).then(([u, p, id]) => {
+    Promise.all([auth.user(), auth.points(), auth.memberId()]).then(async ([u, p, id]) => {
       if (!u) return;
       paint(u.name, p);
-      showId(id);
+      showId(id, id && auth.checkCode ? await auth.checkCode() : '');
     });
   }
   return { card: wrap };

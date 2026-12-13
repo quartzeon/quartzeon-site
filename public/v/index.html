@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Check a card · Quartz Eon</title>
+  <meta name="description" content="Check whether a Quartz Eon points card is real.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#ffffff">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self' https://nzlfirvzxnpkgxjfasgg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/v/v.css?v=1">
+</head>
+<body>
+  <main class="shell">
+    <section class="panel" aria-labelledby="title">
+      <a class="close" href="/" aria-label="Back to home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </a>
+
+      <h1 id="title" class="title">Check a Quartz Eon card</h1>
+      <p class="lead">Scan the QR code on the card, or type the ID and the code next to it.</p>
+
+      <form class="ask" id="ask" autocomplete="off">
+        <label class="sr" for="code">Member ID and check code</label>
+        <input id="code" name="code" placeholder="M9364-7KQ2XA" maxlength="12" spellcheck="false" autocapitalize="characters" inputmode="text">
+        <button class="btn" type="submit">Check</button>
+      </form>
+
+      <div class="result" id="result" role="status" aria-live="polite" hidden>
+        <p class="verdict" id="verdict"></p>
+        <div class="vcard" id="vcard" hidden>
+          <span class="vcard-brand">Quartz Points</span>
+          <span class="vcard-id" id="vcard-id"></span>
+          <span class="vcard-foot">Member</span>
+        </div>
+        <p class="note" id="note"></p>
+      </div>
+
+      <a class="visit" href="/">quartzeon.com</a>
+    </section>
+  </main>
+  <script src="/marks.js?v=1" defer></script>
+  <script src="/v/v.js?v=1" defer></script>
+</body>
+</html>

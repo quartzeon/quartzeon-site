@@ -71,6 +71,12 @@ window.QEAuth = (() => {
     return typeof v === 'string' && /^[A-Z][0-9]{4}$/.test(v) ? v : '';
   };
 
+  // the member's secret 6-letter check code; with the ID it proves a card is real (see /v/)
+  const checkCode = async () => {
+    const v = await api('/rest/v1/rpc/my_check_code', { method: 'POST', body: '{}' });
+    return typeof v === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(v) ? v : '';
+  };
+
   function signIn(back = '/login/') {
     location.href = `${SUPABASE}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + back)}`;
   }
@@ -81,5 +87,5 @@ window.QEAuth = (() => {
     if (s) fetch(`${SUPABASE}/auth/v1/logout`, { method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${s.access}` } }).catch(() => {});
   }
 
-  return { signedIn: () => !!read(), user, points, memberId, signIn, signOut, error: () => error };
+  return { signedIn: () => !!read(), user, points, memberId, checkCode, signIn, signOut, error: () => error };
 })();
