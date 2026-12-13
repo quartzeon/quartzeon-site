@@ -432,6 +432,7 @@ const Points = (() => {
   const GAP = 64;                 // px of ring surface between numbered marks
   const TICKS = 8;                // small ticks per gap
   const SPEED = 0.8;              // how far the ring turns per px scrolled
+  const BULGE = 0.4;              // how far the edge curves in at the top and bottom (share of the ring width)
 
   const canvas = document.createElement('canvas');
   canvas.className = 'lens';
@@ -460,6 +461,27 @@ const Points = (() => {
     const step = GAP / TICKS;
     const half = (Math.PI / 2) * R; // surface visible from the front
     const fs = W < 30 ? 6.5 : 7.5;
+    const depth = W * BULGE;
+    // where the ring's edge sits at height y: right at the index line, curving in towards top and bottom
+    const edge = (c) => W - depth * (1 - c);
+
+    // the drum itself: a faint curved rim and a soft sheen in the middle, so it reads as round
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = -Math.PI / 2 + (Math.PI * i) / 48;
+      const x = edge(Math.cos(a)) - .5, y = cy + R * Math.sin(a);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,.07)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const sheen = ctx.createLinearGradient(0, 0, 0, H);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(.5, 'rgba(255,255,255,.05)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(W - depth * .35, 0, depth * .35, H);
+
     ctx.textBaseline = 'middle';
     ctx.font = `600 ${fs}px "Segoe UI", system-ui, sans-serif`;
 
@@ -472,13 +494,15 @@ const Points = (() => {
       const y = cy + R * Math.sin(a);
       const major = ((k % TICKS) + TICKS) % TICKS === 0;
       const len = major ? (W < 30 ? 7 : 11) : (W < 30 ? 3.5 : 5);
-      const light = Math.pow(c, 1.4); // fades as the ring turns away
+      const light = Math.pow(c, 2); // fades as the ring turns away
+      const x = edge(c);
+      const l = len * (.55 + .45 * c); // ticks shorten as they turn away
       ctx.fillStyle = `rgba(255,255,255,${(major ? .6 : .3) * light})`;
-      ctx.fillRect(W - len, y - .5 * c, len, Math.max(.5, c));
+      ctx.fillRect(x - l, y - .5 * c, l, Math.max(.5, c));
       if (major) {
         const mark = String(Math.abs(k / TICKS));
         ctx.save();
-        ctx.translate(W < 30 ? 3 : 5, y);
+        ctx.translate(Math.max(1, x - W + (W < 30 ? 3 : 5)), y);
         ctx.scale(1, c);               // numbers flatten near the top and bottom of the ring
         ctx.fillStyle = `rgba(255,255,255,${.7 * light})`;
         ctx.fillText(mark, 0, 0);
