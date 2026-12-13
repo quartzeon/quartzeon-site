@@ -237,20 +237,45 @@ const Points = (() => {
     return n;
   };
 
-  const card = el('section', 'pts');
-  card.setAttribute('aria-label', 'Quartz Points');
-  const top = el('div', 'pts-top');
-  const head = el('div', 'pts-head');
-  const who = el('p', 'pts-who');
-  const idTag = el('p', 'pts-id');
-  idTag.hidden = true;
-  head.append(el('h2', 'pts-title', 'Quartz Points'), who, idTag);
-  const tier = el('span', 'pts-tier');
-  top.append(head, tier);
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = (d) => {
+    const n = document.createElementNS(NS, 'svg');
+    n.setAttribute('viewBox', '0 0 24 24');
+    n.setAttribute('aria-hidden', 'true');
+    for (const x of d) { const path = document.createElementNS(NS, 'path'); path.setAttribute('d', x); n.append(path); }
+    return n;
+  };
 
-  const bal = el('div', 'pts-bal');
+  // a bank-card style face: brand and grade on top, chip, the member ID where a card number goes,
+  // then the name and points along the bottom. Progress to the next grade sits under the card.
+  const wrap = el('section', 'pts-wrap');
+  wrap.setAttribute('aria-label', 'Quartz Points');
+  const card = el('div', 'pts');
+
+  const top = el('div', 'pts-top');
+  const tier = el('span', 'pts-tier');
+  top.append(el('h2', 'pts-title', 'Quartz Points'), tier);
+
+  const chipRow = el('div', 'pts-chips');
+  const chip = el('span', 'pts-chip');
+  chip.setAttribute('aria-hidden', 'true');
+  const wave = svg(['M8.5 8.5a5 5 0 0 1 0 7', 'M12 6a8.5 8.5 0 0 1 0 12', 'M15.5 3.5a12 12 0 0 1 0 17']);
+  wave.setAttribute('class', 'pts-wave');
+  chipRow.append(chip, wave);
+
+  const idTag = el('p', 'pts-id', '•••••');
+  idTag.setAttribute('aria-label', 'Member ID');
+
+  const foot = el('div', 'pts-foot');
+  const holder = el('div', 'pts-cell');
+  const who = el('span', 'pts-who');
+  holder.append(el('span', 'pts-label', 'Member'), who);
+  const bal = el('div', 'pts-cell pts-cell-end');
   const num = el('span', 'pts-num', '0');
-  bal.append(num, el('span', 'pts-unit', 'points'));
+  bal.append(el('span', 'pts-label', 'Points'), num);
+  foot.append(holder, bal);
+
+  card.append(top, chipRow, idTag, foot);
 
   const bar = el('div', 'pts-bar');
   const fill = el('div', 'pts-fill');
@@ -259,7 +284,7 @@ const Points = (() => {
   bar.setAttribute('aria-valuemin', '0');
   bar.setAttribute('aria-valuemax', '100');
   const next = el('p', 'pts-next');
-  card.append(top, bal, bar, next);
+  wrap.append(card, bar, next);
 
   function paint(name, p) {
     const i = Math.min(GRADES.length - 1, Math.floor(p / STEP));
@@ -268,18 +293,27 @@ const Points = (() => {
     const pct = Math.min(100, (inGrade / STEP) * 100);
     num.textContent = inGrade.toLocaleString('en-US');
     tier.textContent = 'Grade ' + GRADES[i];
-    card.dataset.grade = GRADES[i].toLowerCase();
+    wrap.dataset.grade = GRADES[i].toLowerCase();
     fill.style.width = pct + '%';
     bar.setAttribute('aria-valuenow', String(Math.round(pct)));
-    who.textContent = name || 'Buy a VPN to start earning points';
+    who.textContent = name || 'Guest';
     next.textContent = !p ? 'Every Rs 100 on a VPN gives you 10 points'
       : isTop ? 'Top grade reached'
       : `${STEP - inGrade} points to Grade ${GRADES[i + 1]}`;
   }
 
+  // the chip becomes the member's own QR code: scanning it reads their ID
   function showId(id) {
-    idTag.hidden = !id;
-    idTag.replaceChildren('ID ', el('b', '', id));
+    if (!id) return;
+    idTag.textContent = id;
+    if (!window.QEQR) return;
+    try {
+      chip.replaceChildren(window.QEQR.svg(id));
+      chip.classList.add('is-qr');
+      chip.removeAttribute('aria-hidden');
+      chip.setAttribute('role', 'img');
+      chip.setAttribute('aria-label', 'QR code of member ID ' + id);
+    } catch { /* keep the plain chip */ }
   }
 
   paint('', 0);
@@ -290,7 +324,7 @@ const Points = (() => {
       showId(id);
     });
   }
-  return { card };
+  return { card: wrap };
 })();
 
 /* ---------- Pages: Home, VPN, VPS, Accounts (content from content.json) ---------- */
