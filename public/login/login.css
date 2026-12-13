@@ -1,0 +1,200 @@
+/* Quartz Eon sign-in: white page, frosted panel, the mark fills out into 3D */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: #1d1f2b;
+  background:
+    radial-gradient(60% 50% at 50% 42%, rgba(140, 136, 255, .10), transparent 70%),
+    #ffffff;
+  -webkit-font-smoothing: antialiased;
+}
+
+.shell {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.panel {
+  position: relative;
+  width: min(380px, 100%);
+  padding: 30px 28px 22px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(180deg, #f8f8fc 0%, #eef0f7 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgba(29, 31, 43, .06),
+    0 30px 70px rgba(52, 56, 140, .16),
+    0 6px 16px rgba(52, 56, 140, .06);
+  animation: rise .7s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(16px) scale(.98); }
+  to   { opacity: 1; transform: none; }
+}
+
+.close {
+  position: absolute;
+  top: 12px; right: 12px;
+  display: grid;
+  place-items: center;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  color: #8a8da0;
+  transition: background .2s ease, color .2s ease;
+}
+.close:hover { background: rgba(29, 31, 43, .06); color: #1d1f2b; }
+.close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* ---------- the mark ---------- */
+.mark {
+  width: 168px;
+  height: 168px;
+  margin: 6px auto 14px;
+}
+.mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* 1. a thin groove draws itself (light line over a dark line = pressed into the panel) */
+.groove-dark,
+.groove-light {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.2s cubic-bezier(.6, 0, .3, 1) .35s forwards, groove-out .6s ease 1.55s forwards;
+}
+.groove-dark  { stroke: rgba(70, 72, 120, .35); stroke-width: 5; transform: translateY(-2px); }
+.groove-light { stroke: #ffffff; stroke-width: 4; transform: translateY(2px); }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes groove-out { to { opacity: 0; } }
+
+/* 2. then it puffs up into a soft 3D shape */
+.solid {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: puff 1.1s cubic-bezier(.3, 1.4, .4, 1) 1.35s forwards;
+}
+@keyframes puff {
+  0%   { opacity: 0; transform: scale(.9); }
+  35%  { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 3. rings spread out as it lands */
+.ripples circle {
+  fill: none;
+  stroke: rgba(120, 116, 230, .28);
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple 2s cubic-bezier(.2, .7, .3, 1) 1.5s;
+}
+.ripples circle:nth-child(2) { animation-delay: 1.75s; }
+.ripples circle:nth-child(3) { animation-delay: 2s; }
+@keyframes ripple {
+  0%   { opacity: 0; transform: scale(.55); }
+  20%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+/* after that it floats a little */
+.mark svg { animation: float 6s ease-in-out 2.6s infinite; }
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+
+/* ---------- text and buttons ---------- */
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  background: linear-gradient(90deg, #6a66e6, #3c3fc0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lead {
+  max-width: 270px;
+  margin: 8px auto 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6c6f82;
+}
+.lead[data-kind="error"] { color: #c43d3d; }
+
+.actions { display: grid; gap: 10px; margin-top: 24px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: none; }
+.btn svg { width: 19px; height: 19px; flex: none; }
+.btn-dark {
+  color: #fff;
+  background: #1d1f2b;
+  box-shadow: 0 8px 20px rgba(29, 31, 43, .22);
+}
+.btn-dark:hover { background: #2a2d3e; }
+.btn-dark .g-white { background: #fff; border-radius: 50%; }
+.btn-light {
+  color: #1d1f2b;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 31, 43, .08), 0 2px 6px rgba(29, 31, 43, .04);
+}
+.btn-light:hover { box-shadow: inset 0 0 0 1px rgba(29, 31, 43, .14), 0 4px 10px rgba(29, 31, 43, .06); }
+.btn[disabled] { opacity: .6; cursor: default; transform: none; }
+
+.btn:focus-visible, .close:focus-visible, .visit:focus-visible {
+  outline: 3px solid rgba(106, 102, 230, .5);
+  outline-offset: 3px;
+}
+
+.visit {
+  display: inline-block;
+  margin-top: 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: #8a8da0;
+}
+.visit:hover { color: #1d1f2b; }
+
+/* short screens / small phones */
+@media (max-height: 640px), (max-width: 360px) {
+  .mark { width: 128px; height: 128px; margin-bottom: 8px; }
+  .panel { padding: 24px 20px 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel, .mark svg, .ripples circle { animation: none; }
+  .groove-dark, .groove-light { animation: none; opacity: 0; }
+  .solid { animation: none; opacity: 1; }
+}

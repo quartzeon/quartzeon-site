@@ -222,6 +222,76 @@
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(build);
 })();
 
+/* ---------- Quartz Points card: points from VPN purchases (sign-in lives on /login) ---------- */
+const Points = (() => {
+  // tiers by points; points themselves are worked out in Supabase (my_points)
+  const TIERS = [
+    { name: 'Bronze', at: 0 },
+    { name: 'Silver', at: 500 },
+    { name: 'Gold', at: 1500 },
+    { name: 'Platinum', at: 5000 },
+  ];
+  const auth = window.QEAuth;
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const badgeIcon = document.createElementNS(NS, 'svg');
+  badgeIcon.setAttribute('viewBox', '0 0 24 24');
+  badgeIcon.setAttribute('aria-hidden', 'true');
+  const crown = document.createElementNS(NS, 'path');
+  crown.setAttribute('d', 'M4 8l4 3.5L12 5l4 6.5L20 8l-1.6 10H5.6z');
+  badgeIcon.append(crown);
+
+  const card = el('section', 'pts');
+  card.setAttribute('aria-label', 'Quartz Points');
+  const top = el('div', 'pts-top');
+  const badge = el('div', 'pts-badge');
+  badge.append(badgeIcon);
+  const head = el('div', 'pts-head');
+  const who = el('p', 'pts-who');
+  head.append(el('h2', 'pts-title', 'Quartz Points'), who);
+  const tier = el('span', 'pts-tier');
+  top.append(badge, head, tier);
+
+  const bal = el('div', 'pts-bal');
+  const num = el('span', 'pts-num', '0');
+  bal.append(num, el('span', 'pts-unit', 'points'));
+
+  const bar = el('div', 'pts-bar');
+  const fill = el('div', 'pts-fill');
+  bar.append(fill);
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  const next = el('p', 'pts-next');
+  card.append(top, bal, bar, next);
+
+  function paint(name, p) {
+    let i = 0;
+    while (i + 1 < TIERS.length && p >= TIERS[i + 1].at) i++;
+    const cur = TIERS[i], nx = TIERS[i + 1];
+    const pct = nx ? Math.min(100, ((p - cur.at) / (nx.at - cur.at)) * 100) : 100;
+    num.textContent = p.toLocaleString('en-US');
+    tier.textContent = cur.name;
+    fill.style.width = pct + '%';
+    bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+    who.textContent = name || 'Buy a VPN to start earning points';
+    next.textContent = !p ? 'Every Rs 100 on a VPN gives you 10 points'
+      : nx ? `${(nx.at - p).toLocaleString('en-US')} points to ${nx.name}` : 'Top tier reached';
+  }
+
+  paint('', 0);
+  if (auth && auth.signedIn()) {
+    Promise.all([auth.user(), auth.points()]).then(([u, p]) => { if (u) paint(u.name, p); });
+  }
+  return { card };
+})();
+
 /* ---------- Pages: Home, VPN, VPS, Accounts (content from content.json) ---------- */
 (() => {
   const main = document.querySelector('main.page');
@@ -253,10 +323,11 @@
     document.title = page === 'home' ? 'Quartz Eon' : `${label ? label.textContent.trim() : ''} · Quartz Eon`;
 
     main.replaceChildren();
-    const data = content && content[page];
+    const data = (content && content[page]) || (page === 'home' ? {} : null);
     if (!data) return;
 
     const wrap = el('section', 'page-inner');
+    if (page === 'home') wrap.append(Points.card);
     if (data.title) wrap.append(el('h1', 'page-title', data.title));
     if (data.text) wrap.append(el('p', 'page-text', data.text));
 
