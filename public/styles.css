@@ -9,6 +9,9 @@ html, body {
 
 /* only html gets a colour: a body background would cover the background layer */
 html { background: #000; overflow-x: clip; }
+/* no browser scrollbar: the lens ring on the right edge shows the scrolling instead (wheel, touch and keys still scroll) */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
 
 body {
   min-height: 100vh;
