@@ -5,8 +5,8 @@
   const ctx = cv.getContext('2d');
   const GAP = 16, R = 1;
   const RADIUS = 120;            // how far from the mouse dots light up
-  const live = matchMedia('(pointer: fine)').matches &&
-               !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // animate on every device (phones too); only "reduce motion" keeps it still
+  const live = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, dpr = 1, dots = [];
   let mx = -9999, my = -9999, raf = 0;
 
@@ -61,8 +61,13 @@
   build();
   addEventListener('resize', build);
   if (!live) return;
-  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; wake(); }, { passive: true });
-  document.addEventListener('pointerleave', () => { mx = my = -9999; wake(); });
+  const at = e => { mx = e.clientX; my = e.clientY; wake(); };
+  addEventListener('pointermove', at, { passive: true });
+  addEventListener('pointerdown', at, { passive: true });
+  const away = () => { mx = my = -9999; wake(); };
+  document.addEventListener('pointerleave', away);
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') away(); });
+  addEventListener('pointercancel', away);
 })();
 
 /* ---------- Footer: "Quartz." drawn out of dots, with glints drifting down through it ---------- */
@@ -74,8 +79,8 @@
   if (yr) yr.textContent = new Date().getFullYear();
 
   const WORD = 'Quartz.';
-  const live = matchMedia('(pointer: fine)').matches &&
-               !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // animate on every device (phones too); only "reduce motion" keeps it still
+  const live = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, dots = [], mx = -9999, my = -9999, raf = 0, t0 = performance.now();
   let last = 0;
 
@@ -84,11 +89,12 @@
     W = cv.clientWidth;
     if (!W) return;
 
-    // size the word to about half the width (centred), then fit the canvas height to it
+    // about half the width on big screens, nearly full width on phones so it stays readable
     const font = s => `800 ${s}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`;
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = font(100);
-    const size = Math.floor(100 * W / meas.measureText(WORD).width * 0.55);
+    const frac = W < 520 ? 0.94 : W < 900 ? 0.72 : 0.55;
+    const size = Math.floor(100 * W / meas.measureText(WORD).width * frac);
     meas.font = font(size);
     const m = meas.measureText(WORD);
     const top = m.actualBoundingBoxAscent, bot = m.actualBoundingBoxDescent;
@@ -107,7 +113,7 @@
     o.fillText(WORD, (W - m.width) / 2, pad + top);
     const img = o.getImageData(0, 0, W, H).data;
 
-    const step = Math.max(4, Math.round(size / 42));   // spacing of the dots
+    const step = Math.max(3, Math.round(size / 36));   // spacing of the dots (tighter on small words)
     STEP = step;
     dots = [];
     for (let y = 0; y < H; y += step)
@@ -197,52 +203,23 @@
 
   // only animate while the footer is on screen
   new IntersectionObserver(([e]) => {
-    if (!live) return;                        // reduced motion / touch: stays still
+    if (!live) return;                        // reduce motion: stays still
     if (e.isIntersecting) { if (!raf) raf = requestAnimationFrame(frame); }
     else { cancelAnimationFrame(raf); raf = 0; last = 0; }
   }).observe(cv);
 
-  addEventListener('pointermove', e => {
+  const at = e => {
     const b = cv.getBoundingClientRect();
     mx = e.clientX - b.left; my = e.clientY - b.top;
-  }, { passive: true });
-  document.addEventListener('pointerleave', () => { mx = my = -9999; });
+  };
+  addEventListener('pointermove', at, { passive: true });
+  addEventListener('pointerdown', at, { passive: true });   // a finger tap on a phone
+  const away = () => { mx = my = -9999; };
+  document.addEventListener('pointerleave', away);
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') away(); });
+  addEventListener('pointercancel', away);
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 150); });
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(build);
-})();
-
-/* ---------- Header: liquid glass lens map (edges refract, centre stays clear) ---------- */
-(() => {
-  const nav = document.querySelector('.navbar');
-  const img = document.getElementById('glass-map');
-  if (!nav || !img || !CSS.supports('backdrop-filter', 'url(#glass)')) return;
-  function build() {
-    const r = nav.getBoundingClientRect();
-    const w = Math.round(r.width), h = Math.round(r.height);
-    if (!w || !h) return;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'), im = g.createImageData(w, h), px = im.data;
-    const rad = h / 2, bezel = Math.min(18, rad);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      // distance to the pill edge and the outward direction
-      const cx = Math.min(Math.max(x + .5, rad), w - rad), cy = h / 2;
-      let dx = x + .5 - cx, dy = y + .5 - cy;
-      const len = Math.hypot(dx, dy) || 1;
-      const d = rad - len;                       // 0 at edge, grows inward
-      let s = d < bezel ? Math.pow(1 - Math.max(d, 0) / bezel, 2) : 0;
-      dx /= len; dy /= len;
-      const i = (y * w + x) * 4;
-      px[i] = 128 + dx * s * 127;
-      px[i + 1] = 128 + dy * s * 127;
-      px[i + 2] = 128; px[i + 3] = 255;
-    }
-    g.putImageData(im, 0, 0);
-    img.setAttribute('href', c.toDataURL());
-    img.setAttribute('width', w); img.setAttribute('height', h);
-    nav.classList.add('has-lens');
-  }
-  build();
-  let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(build, 150); });
 })();
 
 /* ---------- Pages: Home, VPN, VPS, Accounts (content from content.json) ---------- */

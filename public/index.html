@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Quartz Eon</title>
   <meta name="description" content="Quartz Eon: software, projects and videos.">
   <meta name="theme-color" content="#000000">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/styles.css?v=7">
+  <link rel="stylesheet" href="/styles.css?v=11">
 </head>
 <body>
   <!-- Blue background with the dot grid -->
@@ -17,13 +17,6 @@
     <canvas class="bg-dots"></canvas>
   </div>
 
-  <!-- Liquid glass: bends what is behind the header at its edges, no blur -->
-  <svg class="defs" aria-hidden="true">
-    <filter id="glass" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feImage id="glass-map" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G"/>
-    </filter>
-  </svg>
   <header class="header">
     <div class="header-inner">
       <nav class="navbar" aria-label="Main">
@@ -59,6 +52,6 @@
       <span>Made in Sri Lanka</span>
     </div>
   </footer>
-  <script src="/app.js?v=6" defer></script>
+  <script src="/app.js?v=9" defer></script>
 </body>
 </html>
