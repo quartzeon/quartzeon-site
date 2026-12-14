@@ -418,16 +418,80 @@
     return members.find((m) => text.includes(m.member_id.toLowerCase()) || text.includes(m.email.toLowerCase())) || null;
   }
 
+  async function xui(method, body) {
+    const token = await accessToken();
+    const res = await fetch(`${SUPABASE}/functions/v1/xui`, {
+      method,
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  }
+
+  // Panel connection: shown when nothing is connected, when the panel fails, or from the Panel button.
+  function xuiForm(open, msg = '', kind = '', url) {
+    $('xui').hidden = !open;
+    if (url !== undefined && !$('xui-url').value) $('xui-url').value = url || '';
+    const hint = $('xui-hint');
+    hint.textContent = msg;
+    if (kind) hint.dataset.kind = kind; else delete hint.dataset.kind;
+  }
+
+  function vpnEmpty(text) {
+    vpn = null;
+    $('vpn-stats').replaceChildren();
+    $('vpn-rows').replaceChildren(el('p', 'empty', text));
+    $('vpn-at').textContent = '';
+  }
+
   async function loadVpn() {
     status('Loading VPN clients…');
     if (!members) members = await rpc('admin_members').catch(() => null);
-    const token = await accessToken();
-    const res = await fetch(`${SUPABASE}/functions/v1/xui`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { const e = new Error(data.error || data.message || `VPN panel failed (${res.status})`); e.status = res.status; throw e; }
+    const { res, data } = await xui('GET');
+    if (res.status === 401) { const e = new Error(data.error || 'Admins only.'); e.status = 401; throw e; }
+    if (data.needsSetup) {
+      status('');
+      vpnEmpty('The 3x-ui panel is not connected yet.');
+      xuiForm(true, data.error, 'warn');
+      $('xui-url').focus();
+      return;
+    }
+    if (!res.ok) {
+      status('');
+      vpnEmpty('Could not read the 3x-ui panel.');
+      xuiForm(true, data.error || data.message || `VPN panel failed (${res.status})`, 'warn', data.panel?.url);
+      return;
+    }
     vpn = data;
+    if (!$('xui-url').value) $('xui-url').value = data.panel?.url || '';
     status('');
     renderVpn();
+  }
+
+  async function saveXui(e) {
+    e.preventDefault();
+    const url = $('xui-url').value.trim();
+    const token = $('xui-token').value.trim();
+    if (!url) { xuiForm(true, 'Paste the panel link first.', 'warn'); $('xui-url').focus(); return; }
+    if (!token) { xuiForm(true, 'Paste the API token first.', 'warn'); $('xui-token').focus(); return; }
+    const btn = $('xui-save');
+    btn.disabled = true;
+    xuiForm(true, 'Checking the panel…');
+    try {
+      const { res, data } = await xui('POST', { url, token });
+      if (res.status === 401) { const err = new Error(data.error || 'Admins only.'); err.status = 401; throw err; }
+      if (!res.ok) { xuiForm(true, data.error || `Could not connect (${res.status})`, 'warn'); return; }
+      $('xui-token').value = '';
+      $('xui-url').value = data.url || url;
+      xuiForm(false);
+      await loadVpn();
+      status(`Panel connected: ${data.inbounds} inbound${data.inbounds === 1 ? '' : 's'}.`, 'ok');
+    } catch (err) {
+      failed(err);
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function renderVpn() {
@@ -629,6 +693,8 @@
   $('search').addEventListener('input', () => members && renderRows());
   $('reload').addEventListener('click', () => loadMembers().catch(failed));
   $('vpn-reload').addEventListener('click', () => loadVpn().catch(failed));
+  $('vpn-panel').addEventListener('click', () => { xuiForm($('xui').hidden); if (!$('xui').hidden) $('xui-url').focus(); });
+  $('xui-form').addEventListener('submit', saveXui);
   $('vpn-search').addEventListener('input', () => vpn && renderVpn());
   document.querySelectorAll('#vpn-filters .tab').forEach((b) => b.addEventListener('click', () => {
     vpnFilter = b.dataset.filter;

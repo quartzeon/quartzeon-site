@@ -1,12 +1,16 @@
 // Supabase Edge Function "xui": reads the VPN clients from the 3x-ui panel for the admin page.
 // Read only: it never changes anything on the panel.
 //
-// Secrets (Supabase dashboard > Edge Functions > Secrets):
-//   XUI_URL    the panel address with its secret path, e.g. https://vpn.example.com:2053/abcd1234
-//   XUI_TOKEN  the panel's API token (3x-ui v3.0.2+, Settings > Security > API Token). Best: no password needed.
-//   XUI_USER   panel username  } only for older panels
-//   XUI_PASS   panel password  } with no API token
-// SUPABASE_URL and SUPABASE_ANON_KEY are given to every function by Supabase.
+// Where the panel is:
+//   Best: the admin pastes the panel link and API token on the admin page (VPN tab > Panel connection).
+//   POST {url, token} tests them on the panel and only then saves them in public.xui_config
+//   (supabase/xui_config.sql). The token is never sent back to the page.
+//   Fallback, if nothing is saved: these function secrets
+//     XUI_URL    the panel address with its secret path, e.g. https://vpn.example.com:2053/abcd1234
+//     XUI_TOKEN  the panel's API token (3x-ui v3.0.2+, Settings > Security > API Token)
+//     XUI_USER   panel username  } only for older panels
+//     XUI_PASS   panel password  } with no API token
+// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are given to every function by Supabase.
 //
 // Only a signed-in admin (public.is_admin() in supabase/admin.sql) gets an answer.
 
@@ -16,7 +20,7 @@ function cors(origin: string | null) {
   return {
     'Access-Control-Allow-Origin': origin && ORIGINS.includes(origin) ? origin : ORIGINS[0],
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Vary': 'Origin',
   };
 }
@@ -37,6 +41,31 @@ async function isAdmin(auth: string) {
   return res.ok && (await res.json()) === true;
 }
 
+type Config = { url: string; token: string };
+
+function db(path: string, init: RequestInit = {}) {
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  return fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+  });
+}
+
+// The panel saved from the admin page, or else the function secrets.
+async function config(): Promise<Config & { saved: boolean }> {
+  const res = await db('xui_config?id=eq.1&select=url,token');
+  const row = res.ok ? ((await res.json()) as Config[])[0] : undefined;
+  if (row?.url) return { url: row.url, token: row.token ?? '', saved: true };
+  return { url: Deno.env.get('XUI_URL') ?? '', token: (Deno.env.get('XUI_TOKEN') ?? '').trim(), saved: false };
+}
+
+function cleanUrl(raw: unknown) {
+  let url = String(raw ?? '').trim().replace(/\/+$/, '').replace(/\/panel(\/.*)?$/, '');
+  if (!/^https?:\/\/[^\s/]+/i.test(url)) return '';
+  try { new URL(url); } catch { return ''; }
+  return url;
+}
+
 // Log in to the panel and return its session cookie.
 async function login(base: string) {
   const res = await fetch(`${base}/login`, {
@@ -53,15 +82,21 @@ async function login(base: string) {
 }
 
 // With an API token the panel takes it as a Bearer header; otherwise sign in for a session cookie.
-async function access(base: string): Promise<Record<string, string>> {
-  const token = (Deno.env.get('XUI_TOKEN') ?? '').trim();
+async function access(base: string, token: string): Promise<Record<string, string>> {
   if (token) return { Authorization: `Bearer ${token}` };
   return { Cookie: await login(base) };
 }
 
 async function panel(base: string, auth: Record<string, string>, method: string, path: string) {
-  const res = await fetch(`${base}${path}`, { method, headers: { ...auth, Accept: 'application/json' }, redirect: 'manual' });
-  if (res.status === 401 || res.status === 403) throw new Error('The 3x-ui panel refused the API token or session. Check XUI_TOKEN (or XUI_USER and XUI_PASS).');
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, { method, headers: { ...auth, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+  } catch {
+    throw new Error('Could not reach the 3x-ui panel. Check the panel link, and that the panel is open to the internet.');
+  }
+  if (res.status === 401 || res.status === 403) throw new Error('The 3x-ui panel refused the API token. Check the token in Panel connection.');
+  if (res.status === 404) throw new Error('No 3x-ui panel API at this link. Copy the link from the browser while the panel is open, with its secret path.');
+  if (res.status >= 300 && res.status < 400) throw new Error('The 3x-ui panel did not take the API token (it asked to sign in). Check the panel link and token.');
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.success) throw new Error(`3x-ui ${path} failed (${res.status}).`);
   return data.obj;
@@ -72,16 +107,38 @@ type Stat = { email: string; up: number; down: number; total: number; expiryTime
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-  if (req.method !== 'GET') return reply({ error: 'Method not allowed' }, 405, origin);
+  if (req.method !== 'GET' && req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405, origin);
 
   const auth = req.headers.get('Authorization') ?? '';
   if (!auth.startsWith('Bearer ') || !(await isAdmin(auth))) return reply({ error: 'Admins only.' }, 401, origin);
 
-  const base = (Deno.env.get('XUI_URL') ?? '').replace(/\/+$/, '');
-  if (!base) return reply({ error: 'XUI_URL is not set in the Supabase function secrets.' }, 500, origin);
+  // Save a new panel link and token, but only after the panel accepts them.
+  if (req.method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    const url = cleanUrl(body.url);
+    const token = String(body.token ?? '').trim();
+    if (!url) return reply({ error: 'Paste the panel link, starting with https:// (with its secret path).' }, 400, origin);
+    if (!token) return reply({ error: 'Paste the API token from the panel (Settings > Security > API Token).' }, 400, origin);
+    try {
+      const inbounds = await panel(url, { Authorization: `Bearer ${token}` }, 'GET', '/panel/api/inbounds/list');
+      const res = await db('xui_config', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ id: 1, url, token, updated_at: new Date().toISOString() }),
+      });
+      if (!res.ok) return reply({ error: `The panel works, but saving failed (${res.status}). Run supabase/xui_config.sql first.` }, 500, origin);
+      return reply({ ok: true, url, inbounds: (inbounds ?? []).length }, 200, origin);
+    } catch (e) {
+      return reply({ error: e instanceof Error ? e.message : String(e) }, 400, origin);
+    }
+  }
+
+  const cfg = await config();
+  const base = cleanUrl(cfg.url);
+  if (!base) return reply({ needsSetup: true, error: 'The 3x-ui panel is not connected yet. Paste its link and API token in Panel connection.' }, 200, origin);
 
   try {
-    const pauth = await access(base);
+    const pauth = await access(base, cfg.token);
     const inbounds = await panel(base, pauth, 'GET', '/panel/api/inbounds/list');
     let online: string[] = [];
     try { online = (await panel(base, pauth, 'POST', '/panel/api/inbounds/onlines')) ?? []; } catch { /* older panels */ }
@@ -114,9 +171,10 @@ Deno.serve(async (req) => {
     return reply({
       inbounds: (inbounds ?? []).map((ib: Record<string, unknown>) => ({ remark: ib.remark, protocol: ib.protocol, port: ib.port, enabled: !!ib.enable })),
       clients,
+      panel: { url: base, saved: cfg.saved },
       at: Date.now(),
     }, 200, origin);
   } catch (e) {
-    return reply({ error: e instanceof Error ? e.message : String(e) }, 502, origin);
+    return reply({ error: e instanceof Error ? e.message : String(e), panel: { url: base, saved: cfg.saved } }, 502, origin);
   }
 });

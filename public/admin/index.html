@@ -7,7 +7,7 @@
   <title>Admin · Quartz Eon</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self' https://nzlfirvzxnpkgxjfasgg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="/favicon.png" type="image/png">
-  <link rel="stylesheet" href="/admin/admin.css?v=5">
+  <link rel="stylesheet" href="/admin/admin.css?v=6">
 </head>
 <body>
   <header class="top">
@@ -82,11 +82,28 @@
 
   <!-- VPN: clients on the 3x-ui panel, read through the Supabase function "xui" -->
   <main class="members vpn" id="vpn" hidden>
+    <section class="panel add xui" id="xui" aria-labelledby="xui-title" hidden>
+      <h2 id="xui-title">Panel connection</h2>
+      <p class="xui-note">Paste your 3x-ui panel link and its API token (panel → Settings → Security → API Token). They are checked on the panel first, then kept safely in Supabase. The token is never shown here again.</p>
+      <form id="xui-form" class="xui-grid" novalidate>
+        <label class="field">
+          <span>Panel link</span>
+          <input id="xui-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://vpn.example.com:2053/abcd1234">
+        </label>
+        <label class="field">
+          <span>API token</span>
+          <input id="xui-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste the API token">
+        </label>
+        <div class="add-go"><button class="btn" id="xui-save" type="submit">Connect</button></div>
+      </form>
+      <small class="hint" id="xui-hint"></small>
+    </section>
     <section class="stats" id="vpn-stats" aria-label="VPN totals"></section>
     <section class="panel list" aria-labelledby="vpn-title">
       <div class="list-head">
         <h2 id="vpn-title">VPN clients</h2>
         <input id="vpn-search" class="search" type="search" placeholder="Search name, inbound or member" autocomplete="off" spellcheck="false">
+        <button class="btn ghost small" id="vpn-panel" type="button">Panel</button>
         <button class="btn ghost small" id="vpn-reload" type="button">Reload</button>
       </div>
       <nav class="tabs filters" id="vpn-filters" aria-label="Filter clients">
@@ -110,6 +127,6 @@
     </div>
   </main>
 
-  <script src="/admin/admin.js?v=4" defer></script>
+  <script src="/admin/admin.js?v=5" defer></script>
 </body>
 </html>
