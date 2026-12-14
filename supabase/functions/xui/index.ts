@@ -140,13 +140,22 @@ Deno.serve(async (req) => {
   try {
     const pauth = await access(base, cfg.token);
     const inbounds = await panel(base, pauth, 'GET', '/panel/api/inbounds/list');
+    // The online list moved between panel versions; try both places.
     let online: string[] = [];
-    try { online = (await panel(base, pauth, 'POST', '/panel/api/inbounds/onlines')) ?? []; } catch { /* older panels */ }
+    for (const path of ['/panel/api/inbounds/onlines', '/panel/api/clients/onlines']) {
+      try {
+        const list = await panel(base, pauth, 'POST', path);
+        if (Array.isArray(list)) { online = list.map(String); break; }
+      } catch { /* try the next one */ }
+    }
+    const now = Date.now();
 
     const clients = [];
     for (const ib of inbounds ?? []) {
+      // Newer panels (v3) send settings as an object, older ones as JSON text.
       let settings: { clients?: Record<string, unknown>[] } = {};
-      try { settings = JSON.parse(ib.settings || '{}'); } catch { /* keep empty */ }
+      if (ib.settings && typeof ib.settings === 'object') settings = ib.settings;
+      else { try { settings = JSON.parse(ib.settings || '{}'); } catch { /* keep empty */ } }
       const stats = new Map<string, Stat>((ib.clientStats ?? []).map((s: Stat) => [s.email, s]));
       for (const c of settings.clients ?? []) {
         const email = String(c.email ?? '');
@@ -163,7 +172,8 @@ Deno.serve(async (req) => {
           limitIp: Number(c.limitIp ?? 0),
           comment: String(c.comment ?? ''),
           tgId: c.tgId ? String(c.tgId) : '',
-          online: online.includes(email),
+          // Also count anyone the panel saw in the last 2 minutes.
+          online: online.includes(email) || (Number(s?.lastOnline) > 0 && now - Number(s?.lastOnline) < 120000),
           lastOnline: s?.lastOnline ?? 0,
         });
       }
