@@ -12,7 +12,9 @@
 //     XUI_PASS   panel password  } with no API token
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are given to every function by Supabase.
 //
-// Only a signed-in admin (public.is_admin() in supabase/admin.sql) gets an answer.
+// Only a signed-in admin (public.is_admin() in supabase/admin.sql) gets an answer,
+// except GET ?mine=1: any signed-in member gets their own linked clients (supabase/vpn_links.sql),
+// with only the few fields their card shows.
 
 const ORIGINS = ['https://quartzeon.com', 'https://www.quartzeon.com', 'http://localhost:5173'];
 
@@ -30,6 +32,18 @@ function reply(body: unknown, status: number, origin: string | null) {
     status,
     headers: { ...cors(origin), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
+}
+
+// The panel client names linked to the signed-in member, or null when the sign-in is not valid.
+async function myClients(auth: string): Promise<string[] | null> {
+  const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/my_vpn_clients`, {
+    method: 'POST',
+    headers: { apikey: Deno.env.get('SUPABASE_ANON_KEY')!, Authorization: auth, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (!res.ok) return null;
+  const list = await res.json().catch(() => null);
+  return Array.isArray(list) ? list.map(String) : null;
 }
 
 async function isAdmin(auth: string) {
@@ -104,12 +118,88 @@ async function panel(base: string, auth: Record<string, string>, method: string,
 
 type Stat = { email: string; up: number; down: number; total: number; expiryTime: number; enable: boolean; lastOnline?: number };
 
+type Client = {
+  email: string; inbound: string; inboundEnabled: boolean; enabled: boolean; up: number; down: number;
+  limit: number; expiry: number; limitIp: number; comment: string; tgId: string; online: boolean; lastOnline: number;
+};
+
+// Every client on the panel, with its use, limits and whether it is online.
+async function readClients(base: string, pauth: Record<string, string>, inbounds?: Record<string, any>[]): Promise<Client[]> {
+  inbounds = inbounds ?? await panel(base, pauth, 'GET', '/panel/api/inbounds/list');
+  // The online list moved between panel versions; try both places.
+  let online: string[] = [];
+  for (const path of ['/panel/api/inbounds/onlines', '/panel/api/clients/onlines']) {
+    try {
+      const list = await panel(base, pauth, 'POST', path);
+      if (Array.isArray(list)) { online = list.map(String); break; }
+    } catch { /* try the next one */ }
+  }
+  const now = Date.now();
+
+  const clients: Client[] = [];
+  for (const ib of inbounds ?? []) {
+    // Newer panels (v3) send settings as an object, older ones as JSON text.
+    let settings: { clients?: Record<string, unknown>[] } = {};
+    if (ib.settings && typeof ib.settings === 'object') settings = ib.settings;
+    else { try { settings = JSON.parse(ib.settings || '{}'); } catch { /* keep empty */ } }
+    const stats = new Map<string, Stat>((ib.clientStats ?? []).map((s: Stat) => [s.email, s]));
+    for (const c of settings.clients ?? []) {
+      const email = String(c.email ?? '');
+      const s = stats.get(email);
+      clients.push({
+        email,
+        inbound: ib.remark || `${ib.protocol}:${ib.port}`,
+        inboundEnabled: !!ib.enable,
+        enabled: s ? !!s.enable && c.enable !== false : c.enable !== false,
+        up: s?.up ?? 0,
+        down: s?.down ?? 0,
+        limit: Number(c.totalGB ?? s?.total ?? 0), // bytes, 0 = no limit
+        expiry: Number(c.expiryTime ?? s?.expiryTime ?? 0), // ms; 0 = never; below 0 = days counted from first use
+        limitIp: Number(c.limitIp ?? 0),
+        comment: String(c.comment ?? ''),
+        tgId: c.tgId ? String(c.tgId) : '',
+        // Also count anyone the panel saw in the last 2 minutes.
+        online: online.includes(email) || (Number(s?.lastOnline) > 0 && now - Number(s?.lastOnline) < 120000),
+        lastOnline: Number(s?.lastOnline ?? 0),
+      });
+    }
+  }
+  return clients;
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method !== 'GET' && req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405, origin);
 
   const auth = req.headers.get('Authorization') ?? '';
+
+  // A member's own VPN, for their card.
+  if (req.method === 'GET' && new URL(req.url).searchParams.has('mine')) {
+    const names = auth.startsWith('Bearer ') ? await myClients(auth) : null;
+    if (!names) return reply({ error: 'Sign in first.' }, 401, origin);
+    if (!names.length) return reply({ clients: [] }, 200, origin);
+    const cfg = await config();
+    const base = cleanUrl(cfg.url);
+    if (!base) return reply({ clients: [], error: 'VPN details are not available right now.' }, 200, origin);
+    try {
+      const all = await readClients(base, await access(base, cfg.token));
+      const clients = all
+        .filter((c) => names.includes(c.email))
+        .map((c) => ({
+          name: c.email,
+          used: c.up + c.down,
+          limit: c.limit,
+          expiry: c.expiry,
+          enabled: c.enabled && c.inboundEnabled,
+          online: c.online,
+        }));
+      return reply({ clients, at: Date.now() }, 200, origin);
+    } catch {
+      return reply({ clients: [], error: 'VPN details are not available right now.' }, 200, origin);
+    }
+  }
+
   if (!auth.startsWith('Bearer ') || !(await isAdmin(auth))) return reply({ error: 'Admins only.' }, 401, origin);
 
   // Save a new panel link and token, but only after the panel accepts them.
@@ -140,44 +230,7 @@ Deno.serve(async (req) => {
   try {
     const pauth = await access(base, cfg.token);
     const inbounds = await panel(base, pauth, 'GET', '/panel/api/inbounds/list');
-    // The online list moved between panel versions; try both places.
-    let online: string[] = [];
-    for (const path of ['/panel/api/inbounds/onlines', '/panel/api/clients/onlines']) {
-      try {
-        const list = await panel(base, pauth, 'POST', path);
-        if (Array.isArray(list)) { online = list.map(String); break; }
-      } catch { /* try the next one */ }
-    }
-    const now = Date.now();
-
-    const clients = [];
-    for (const ib of inbounds ?? []) {
-      // Newer panels (v3) send settings as an object, older ones as JSON text.
-      let settings: { clients?: Record<string, unknown>[] } = {};
-      if (ib.settings && typeof ib.settings === 'object') settings = ib.settings;
-      else { try { settings = JSON.parse(ib.settings || '{}'); } catch { /* keep empty */ } }
-      const stats = new Map<string, Stat>((ib.clientStats ?? []).map((s: Stat) => [s.email, s]));
-      for (const c of settings.clients ?? []) {
-        const email = String(c.email ?? '');
-        const s = stats.get(email);
-        clients.push({
-          email,
-          inbound: ib.remark || `${ib.protocol}:${ib.port}`,
-          inboundEnabled: !!ib.enable,
-          enabled: s ? !!s.enable && c.enable !== false : c.enable !== false,
-          up: s?.up ?? 0,
-          down: s?.down ?? 0,
-          limit: Number(c.totalGB ?? s?.total ?? 0), // bytes, 0 = no limit
-          expiry: Number(c.expiryTime ?? s?.expiryTime ?? 0), // ms; 0 = never; below 0 = days counted from first use
-          limitIp: Number(c.limitIp ?? 0),
-          comment: String(c.comment ?? ''),
-          tgId: c.tgId ? String(c.tgId) : '',
-          // Also count anyone the panel saw in the last 2 minutes.
-          online: online.includes(email) || (Number(s?.lastOnline) > 0 && now - Number(s?.lastOnline) < 120000),
-          lastOnline: s?.lastOnline ?? 0,
-        });
-      }
-    }
+    const clients = await readClients(base, pauth, inbounds);
     return reply({
       inbounds: (inbounds ?? []).map((ib: Record<string, unknown>) => ({ remark: ib.remark, protocol: ib.protocol, port: ib.port, enabled: !!ib.enable })),
       clients,

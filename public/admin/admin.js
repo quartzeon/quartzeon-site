@@ -383,6 +383,7 @@
   /* ---------- VPN clients (3x-ui panel, read only) ---------- */
   let vpn = null;
   let vpnFilter = 'all';
+  let vpnLinks = new Map(); // panel client name -> member_id, saved in public.vpn_links
   const DAY = 864e5;
   const SOON = 3 * DAY;
 
@@ -411,11 +412,68 @@
     return `${date(c.expiry)} · ${d > 0 ? d + ' days left' : d === 0 ? 'today' : 'ended'}`;
   }
 
-  // The site member a client belongs to: the client's name or comment holds their ID or email.
+  // The site member a client belongs to. A saved link wins; otherwise a guess from the
+  // client's name or comment holding a member ID or email (a guess is not shown on their card).
   function memberOf(c) {
+    const id = vpnLinks.get(c.email);
+    if (id) return { ...((members || []).find((m) => m.member_id === id) || { member_id: id }), linked: true };
     if (!members) return null;
     const text = `${c.email} ${c.comment}`.toLowerCase();
-    return members.find((m) => text.includes(m.member_id.toLowerCase()) || text.includes(m.email.toLowerCase())) || null;
+    const m = members.find((x) => text.includes(x.member_id.toLowerCase()) || text.includes(x.email.toLowerCase()));
+    return m ? { ...m, linked: false } : null;
+  }
+
+  // Which member was typed in the Link box: their ID, email or name.
+  function pickMember(text) {
+    const t = text.trim();
+    if (!t) return '';
+    const id = t.split(/[\s·]+/)[0].toUpperCase();
+    const low = t.toLowerCase();
+    const m = (members || []).find((x) => x.member_id === id || x.email.toLowerCase() === low || (x.name || '').toLowerCase() === low);
+    return m ? m.member_id : null;
+  }
+
+  async function loadLinks() {
+    const rows = await rpc('admin_vpn_links').catch(() => null);
+    if (rows) vpnLinks = new Map(rows.map((r) => [r.client_email, r.member_id]));
+  }
+
+  // Turn a row's member cell into a box to type a member, saved on Enter or when it loses focus.
+  function editLink(cell, c) {
+    const input = el('input', 'link-in');
+    input.setAttribute('list', 'vpn-members');
+    input.placeholder = 'ID or email';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.value = c.member ? c.member.member_id : '';
+    input.setAttribute('aria-label', `Member for ${c.email}`);
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      if (!save) { renderVpn(); return; }
+      const picked = pickMember(input.value);
+      if (picked === null) { status(`No member matches "${input.value.trim()}".`, 'error'); renderVpn(); return; }
+      const before = vpnLinks.get(c.email) || '';
+      if (picked === before && (picked || !c.member)) { renderVpn(); return; }
+      input.disabled = true;
+      try {
+        await rpc('admin_link_vpn', { p_client: c.email, p_member: picked });
+        if (picked) vpnLinks.set(c.email, picked); else vpnLinks.delete(c.email);
+        status(picked ? `${c.email} is linked to ${picked}.` : `${c.email} is no longer linked.`, 'ok');
+      } catch (err) {
+        failed(err);
+      }
+      renderVpn();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
   }
 
   async function xui(method, body) {
@@ -448,7 +506,7 @@
   async function loadVpn() {
     status('Loading VPN clients…');
     if (!members) members = await rpc('admin_members').catch(() => null);
-    const { res, data } = await xui('GET');
+    const [{ res, data }] = await Promise.all([xui('GET'), loadLinks()]);
     if (res.status === 401) { const e = new Error(data.error || 'Admins only.'); e.status = 401; throw e; }
     if (data.needsSetup) {
       status('');
@@ -504,6 +562,15 @@
       box('Online now', count('online').toLocaleString()),
       box('Ending soon', count('soon').toLocaleString()),
     );
+    const opts = $('vpn-members');
+    if (opts && members && opts.childElementCount !== members.length) {
+      opts.replaceChildren(...members.map((m) => {
+        const o = document.createElement('option');
+        o.value = m.member_id;
+        o.label = [m.name, m.email].filter(Boolean).join(' · ');
+        return o;
+      }));
+    }
     $('vpn-at').textContent = `From the panel at ${new Date(vpn.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 
     const order = ['online', 'soon', 'ok', 'off'];
@@ -533,8 +600,15 @@
       const end = el('span', 'end');
       end.dataset.state = c.state.key;
       end.append(el('b', '', c.state.label), el('small', '', ends(c, now)));
-      const mem = el('span', 'mid', c.member ? c.member.member_id : '–');
-      mem.title = c.member ? (c.member.name || c.member.email) : 'Not linked to a member';
+      const mem = el('span', 'mid');
+      const link = el('button', 'link-btn', c.member ? c.member.member_id : 'Link');
+      link.type = 'button';
+      if (!c.member) link.dataset.kind = 'none';
+      else if (!c.member.linked) link.dataset.kind = 'guess';
+      link.title = !c.member ? 'Link this client to a member'
+        : `${c.member.name || c.member.email || c.member.member_id}${c.member.linked ? '' : ' (guessed from the name or comment; click and press Enter to link)'}`;
+      link.addEventListener('click', () => editLink(mem, c));
+      mem.append(link);
       row.append(dot, who, use, end, mem);
       return row;
     }));

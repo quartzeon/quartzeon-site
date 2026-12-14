@@ -308,6 +308,74 @@ const Points = (() => {
       : `${STEP - inGrade} points to Grade ${GRADES[i + 1]}`;
   }
 
+  // the member's own VPN plans (linked by the admin page): data used, end date, online
+  const DAY = 86400000;
+  const gb = (n) => {
+    if (!n) return '0 GB';
+    const g = n / 1073741824;
+    return g >= 1 ? `${+g.toFixed(2)} GB` : `${Math.round(n / 1048576)} MB`;
+  };
+  function showVpn(list) {
+    if (!list || !list.length) return;
+    const box = el('section', 'pts-vpn');
+    box.setAttribute('aria-label', 'Your VPN');
+    box.append(el('h2', 'pts-vpn-title', list.length > 1 ? 'Your VPN plans' : 'Your VPN'));
+    const now = Date.now();
+    for (const c of list) {
+      const row = el('article', 'pts-vpn-row');
+      const head = el('div', 'pts-vpn-head');
+      const name = el('span', 'pts-vpn-name', c.name || 'VPN');
+      const state = el('span', 'pts-vpn-state');
+      const ended = c.expiry > 0 && c.expiry <= now;
+      const full = c.limit > 0 && c.used >= c.limit;
+      const off = !c.enabled || ended || full;
+      state.dataset.on = off ? 'off' : c.online ? 'on' : 'idle';
+      state.textContent = off ? (ended ? 'Ended' : full ? 'Data used up' : 'Off') : c.online ? 'Online' : 'Offline';
+      head.append(name, state);
+
+      const use = el('p', 'pts-vpn-use');
+      use.append(el('strong', '', gb(c.used)), document.createTextNode(c.limit > 0 ? ` of ${gb(c.limit)} used` : ' used · no data limit'));
+      row.append(head, use);
+      let pct = 0;
+      if (c.limit > 0) {
+        pct = Math.min(100, (c.used / c.limit) * 100);
+        const track = el('div', 'pts-vpn-bar');
+        const fill = el('span', 'pts-vpn-fill');
+        fill.style.width = pct.toFixed(1) + '%';
+        if (pct >= 90) fill.dataset.warn = '';
+        track.append(fill);
+        track.setAttribute('role', 'progressbar');
+        track.setAttribute('aria-label', 'Data used');
+        track.setAttribute('aria-valuemin', '0');
+        track.setAttribute('aria-valuemax', '100');
+        track.setAttribute('aria-valuenow', String(Math.round(pct)));
+        row.append(track);
+      }
+
+      const when = el('p', 'pts-vpn-when');
+      let days = Infinity;
+      if (c.expiry > 0) {
+        days = Math.ceil((c.expiry - now) / DAY);
+        const date = new Date(c.expiry).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        when.textContent = days > 0 ? `Ends ${date} · ${days} day${days === 1 ? '' : 's'} left` : `Ended ${date}`;
+      } else if (c.expiry < 0) {
+        const d = Math.round(-c.expiry / DAY);
+        when.textContent = `${d} day${d === 1 ? '' : 's'}, starting from first use`;
+      } else {
+        when.textContent = 'No end date';
+      }
+      row.append(when);
+
+      if (ended || full || days <= 3 || pct >= 90) {
+        row.append(el('p', 'pts-vpn-note', ended || full
+          ? 'This plan has run out. Contact us to renew.'
+          : 'This plan ends soon. Contact us to renew.'));
+      }
+      box.append(row);
+    }
+    wrap.append(box);
+  }
+
   // the member's ID, their check code, their own print, and the chip becomes a QR code that opens
   // quartzeon.com/v/#ID-CODE: that page asks Supabase whether this card is real
   function showId(id, check) {
@@ -336,6 +404,7 @@ const Points = (() => {
       if (!u) return;
       paint(u.name, p);
       showId(id, id && auth.checkCode ? await auth.checkCode() : '');
+      if (auth.vpn) showVpn(await auth.vpn());
     });
   }
   return { card: wrap };

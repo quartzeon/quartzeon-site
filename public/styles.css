@@ -495,6 +495,64 @@ main { flex: 1; }
 }
 .pts-next { margin: 8px 4px 0; font-size: 13px; color: rgba(255, 255, 255, .6); }
 .page-inner > .pts-wrap + * { margin-top: 40px; }
+
+/* the member's own VPN plans, under the points card */
+.pts-vpn { margin: 28px 4px 0; }
+.pts-vpn-title {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, .5);
+}
+.pts-vpn-row {
+  padding: 14px 16px;
+  border: 1px solid rgba(var(--glow), .18);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(var(--glow), .08), rgba(255, 255, 255, .02));
+}
+.pts-vpn-row + .pts-vpn-row { margin-top: 10px; }
+.pts-vpn-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pts-vpn-name { font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pts-vpn-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, .55);
+}
+.pts-vpn-state::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .3);
+}
+.pts-vpn-state[data-on="on"] { color: #6ee7b7; }
+.pts-vpn-state[data-on="on"]::before { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, .8); }
+.pts-vpn-state[data-on="off"] { color: #fca5a5; }
+.pts-vpn-state[data-on="off"]::before { background: #f87171; }
+.pts-vpn-use { margin: 8px 0 0; font-size: 14px; color: rgba(255, 255, 255, .6); font-variant-numeric: tabular-nums; }
+.pts-vpn-use strong { color: var(--gold); font-weight: 600; }
+.pts-vpn-bar { height: 4px; margin-top: 8px; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.pts-vpn-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gold-2), var(--gold));
+}
+.pts-vpn-fill[data-warn] { background: linear-gradient(90deg, #d97706, #f87171); }
+.pts-vpn-when { margin: 8px 0 0; font-size: 13px; color: rgba(255, 255, 255, .5); }
+.pts-vpn-note {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #fcd34d;
+  background: rgba(245, 158, 11, .1);
+}
 @media (max-width: 560px) {
   .pts { padding: 18px 20px; border-radius: 16px; }
   .pts-chips { margin-top: 12px; }

@@ -81,11 +81,17 @@ window.QEAuth = (() => {
     location.href = `${SUPABASE}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + back)}`;
   }
 
+  // the signed-in member's own VPN clients from the 3x-ui panel (only the ones linked to them)
+  async function vpn() {
+    const r = await api('/functions/v1/xui?mine=1');
+    return r && Array.isArray(r.clients) ? r.clients : [];
+  }
+
   function signOut() {
     const s = read();
     write(null);
     if (s) fetch(`${SUPABASE}/auth/v1/logout`, { method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${s.access}` } }).catch(() => {});
   }
 
-  return { signedIn: () => !!read(), user, points, memberId, checkCode, signIn, signOut, error: () => error };
+  return { signedIn: () => !!read(), user, points, memberId, checkCode, vpn, signIn, signOut, error: () => error };
 })();
