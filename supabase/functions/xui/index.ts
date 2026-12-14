@@ -2,9 +2,10 @@
 // Read only: it never changes anything on the panel.
 //
 // Secrets (Supabase dashboard > Edge Functions > Secrets):
-//   XUI_URL   the panel address with its secret path, e.g. https://vpn.example.com:2053/abcd1234
-//   XUI_USER  panel username
-//   XUI_PASS  panel password
+//   XUI_URL    the panel address with its secret path, e.g. https://vpn.example.com:2053/abcd1234
+//   XUI_TOKEN  the panel's API token (3x-ui v3.0.2+, Settings > Security > API Token). Best: no password needed.
+//   XUI_USER   panel username  } only for older panels
+//   XUI_PASS   panel password  } with no API token
 // SUPABASE_URL and SUPABASE_ANON_KEY are given to every function by Supabase.
 //
 // Only a signed-in admin (public.is_admin() in supabase/admin.sql) gets an answer.
@@ -51,8 +52,16 @@ async function login(base: string) {
   return cookies.join('; ');
 }
 
-async function panel(base: string, cookie: string, method: string, path: string) {
-  const res = await fetch(`${base}${path}`, { method, headers: { Cookie: cookie, Accept: 'application/json' }, redirect: 'manual' });
+// With an API token the panel takes it as a Bearer header; otherwise sign in for a session cookie.
+async function access(base: string): Promise<Record<string, string>> {
+  const token = (Deno.env.get('XUI_TOKEN') ?? '').trim();
+  if (token) return { Authorization: `Bearer ${token}` };
+  return { Cookie: await login(base) };
+}
+
+async function panel(base: string, auth: Record<string, string>, method: string, path: string) {
+  const res = await fetch(`${base}${path}`, { method, headers: { ...auth, Accept: 'application/json' }, redirect: 'manual' });
+  if (res.status === 401 || res.status === 403) throw new Error('The 3x-ui panel refused the API token or session. Check XUI_TOKEN (or XUI_USER and XUI_PASS).');
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.success) throw new Error(`3x-ui ${path} failed (${res.status}).`);
   return data.obj;
@@ -72,10 +81,10 @@ Deno.serve(async (req) => {
   if (!base) return reply({ error: 'XUI_URL is not set in the Supabase function secrets.' }, 500, origin);
 
   try {
-    const cookie = await login(base);
-    const inbounds = await panel(base, cookie, 'GET', '/panel/api/inbounds/list');
+    const pauth = await access(base);
+    const inbounds = await panel(base, pauth, 'GET', '/panel/api/inbounds/list');
     let online: string[] = [];
-    try { online = (await panel(base, cookie, 'POST', '/panel/api/inbounds/onlines')) ?? []; } catch { /* older panels */ }
+    try { online = (await panel(base, pauth, 'POST', '/panel/api/inbounds/onlines')) ?? []; } catch { /* older panels */ }
 
     const clients = [];
     for (const ib of inbounds ?? []) {
