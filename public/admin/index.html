@@ -7,13 +7,14 @@
   <title>Admin · Quartz Eon</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self' https://nzlfirvzxnpkgxjfasgg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="/favicon.png" type="image/png">
-  <link rel="stylesheet" href="/admin/admin.css?v=4">
+  <link rel="stylesheet" href="/admin/admin.css?v=5">
 </head>
 <body>
   <header class="top">
     <a class="brand" href="/"><img src="/logo.png" alt="" width="28" height="28"><span>Quartz Eon <em>admin</em></span></a>
     <nav class="sections" id="sections" aria-label="Admin sections" hidden>
       <button class="section-btn is-active" type="button" data-section="members">Members</button>
+      <button class="section-btn" type="button" data-section="vpn">VPN</button>
       <button class="section-btn" type="button" data-section="pages">Pages</button>
     </nav>
     <div class="top-actions">
@@ -79,6 +80,26 @@
     </section>
   </main>
 
+  <!-- VPN: clients on the 3x-ui panel, read through the Supabase function "xui" -->
+  <main class="members vpn" id="vpn" hidden>
+    <section class="stats" id="vpn-stats" aria-label="VPN totals"></section>
+    <section class="panel list" aria-labelledby="vpn-title">
+      <div class="list-head">
+        <h2 id="vpn-title">VPN clients</h2>
+        <input id="vpn-search" class="search" type="search" placeholder="Search name, inbound or member" autocomplete="off" spellcheck="false">
+        <button class="btn ghost small" id="vpn-reload" type="button">Reload</button>
+      </div>
+      <nav class="tabs filters" id="vpn-filters" aria-label="Filter clients">
+        <button class="tab is-active" type="button" data-filter="all">All</button>
+        <button class="tab" type="button" data-filter="online">Online</button>
+        <button class="tab" type="button" data-filter="soon">Ending soon</button>
+        <button class="tab" type="button" data-filter="off">Ended / off</button>
+      </nav>
+      <div class="rows" id="vpn-rows"></div>
+      <p class="hint" id="vpn-at"></p>
+    </section>
+  </main>
+
   <!-- Pages: the text and cards on Home, VPN, VPS and Accounts -->
   <main class="panel editor" id="editor" hidden>
     <nav class="tabs" id="tabs" aria-label="Pages"></nav>
@@ -89,6 +110,6 @@
     </div>
   </main>
 
-  <script src="/admin/admin.js?v=3" defer></script>
+  <script src="/admin/admin.js?v=4" defer></script>
 </body>
 </html>

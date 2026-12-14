@@ -162,8 +162,11 @@
     document.querySelectorAll('.section-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.section === id));
     $('members').hidden = id !== 'members';
     $('editor').hidden = id !== 'pages';
+    $('vpn').hidden = id !== 'vpn';
     try {
-      if (id === 'members') {
+      if (id === 'vpn') {
+        if (!vpn) await loadVpn(); else status('');
+      } else if (id === 'members') {
         if (!members) await loadMembers(); else status('');
       } else if (!content) {
         await load();
@@ -177,6 +180,7 @@
     status('');
     $('editor').hidden = true;
     $('members').hidden = true;
+    $('vpn').hidden = true;
     $('sections').hidden = true;
     $('signout').hidden = true;
     $('signin').hidden = false;
@@ -376,6 +380,102 @@
     finally { btn.disabled = false; }
   }
 
+  /* ---------- VPN clients (3x-ui panel, read only) ---------- */
+  let vpn = null;
+  let vpnFilter = 'all';
+  const DAY = 864e5;
+  const SOON = 3 * DAY;
+
+  function bytes(n) {
+    if (!n) return '0 B';
+    const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+    return (n / 1024 ** i).toFixed(i >= 3 ? 2 : 0).replace(/\.00$/, '') + ' ' + u[i];
+  }
+
+  // What state a client is in.
+  function vpnState(c, now) {
+    const used = c.up + c.down;
+    if (!c.enabled || !c.inboundEnabled) return { key: 'off', label: 'Off' };
+    if (c.limit && used >= c.limit) return { key: 'off', label: 'Data used up' };
+    if (c.expiry > 0 && c.expiry <= now) return { key: 'off', label: 'Ended' };
+    if (c.expiry > 0 && c.expiry - now <= SOON) return { key: 'soon', label: 'Ending soon' };
+    if (c.limit && used >= c.limit * 0.9) return { key: 'soon', label: 'Data almost used' };
+    return { key: c.online ? 'online' : 'ok', label: c.online ? 'Online' : 'Active' };
+  }
+
+  function ends(c, now) {
+    if (c.expiry === 0) return 'No end date';
+    if (c.expiry < 0) return `${Math.round(-c.expiry / DAY)} days from first use`;
+    const d = Math.ceil((c.expiry - now) / DAY);
+    return `${date(c.expiry)} · ${d > 0 ? d + ' days left' : d === 0 ? 'today' : 'ended'}`;
+  }
+
+  // The site member a client belongs to: the client's name or comment holds their ID or email.
+  function memberOf(c) {
+    if (!members) return null;
+    const text = `${c.email} ${c.comment}`.toLowerCase();
+    return members.find((m) => text.includes(m.member_id.toLowerCase()) || text.includes(m.email.toLowerCase())) || null;
+  }
+
+  async function loadVpn() {
+    status('Loading VPN clients…');
+    if (!members) members = await rpc('admin_members').catch(() => null);
+    const token = await accessToken();
+    const res = await fetch(`${SUPABASE}/functions/v1/xui`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(data.error || data.message || `VPN panel failed (${res.status})`); e.status = res.status; throw e; }
+    vpn = data;
+    status('');
+    renderVpn();
+  }
+
+  function renderVpn() {
+    const now = Date.now();
+    const list = vpn.clients.map((c) => ({ ...c, state: vpnState(c, now), member: memberOf(c) }));
+    const count = (k) => list.filter((c) => c.state.key === k).length;
+    const box = (label, value) => { const d = el('div', 'stat'); d.append(el('b', '', value), el('span', '', label)); return d; };
+    $('vpn-stats').replaceChildren(
+      box('Clients', list.length.toLocaleString()),
+      box('Online now', count('online').toLocaleString()),
+      box('Ending soon', count('soon').toLocaleString()),
+    );
+    $('vpn-at').textContent = `From the panel at ${new Date(vpn.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+
+    const order = ['online', 'soon', 'ok', 'off'];
+    const q = $('vpn-search').value.trim().toLowerCase();
+    const shown = list
+      .filter((c) => vpnFilter === 'all' || c.state.key === vpnFilter)
+      .filter((c) => !q || [c.email, c.inbound, c.comment, c.member?.member_id, c.member?.name].some((v) => (v || '').toLowerCase().includes(q)))
+      .sort((a, b) => order.indexOf(a.state.key) - order.indexOf(b.state.key) || a.email.localeCompare(b.email));
+    if (!shown.length) {
+      $('vpn-rows').replaceChildren(el('p', 'empty', list.length ? 'No client matches that.' : 'The panel has no clients yet.'));
+      return;
+    }
+    $('vpn-rows').replaceChildren(...shown.map((c) => {
+      const row = el('div', 'row vrow');
+      const used = c.up + c.down;
+      const dot = el('span', 'dot');
+      dot.dataset.state = c.state.key;
+      dot.title = c.state.label;
+      const who = el('span', 'who');
+      who.append(el('b', '', c.email || '(no name)'), el('small', '', [c.inbound, c.comment].filter(Boolean).join(' · ')));
+      const use = el('span', 'use');
+      const bar = el('span', 'bar');
+      const fill = el('i');
+      fill.style.width = c.limit ? Math.min(100, (used / c.limit) * 100).toFixed(1) + '%' : '0%';
+      bar.append(fill);
+      use.append(el('b', '', c.limit ? `${bytes(used)} / ${bytes(c.limit)}` : `${bytes(used)} · no limit`), bar);
+      const end = el('span', 'end');
+      end.dataset.state = c.state.key;
+      end.append(el('b', '', c.state.label), el('small', '', ends(c, now)));
+      const mem = el('span', 'mid', c.member ? c.member.member_id : '–');
+      mem.title = c.member ? (c.member.name || c.member.email) : 'Not linked to a member';
+      row.append(dot, who, use, end, mem);
+      return row;
+    }));
+  }
+
   /* ---------- Editor ---------- */
   function renderTabs() {
     $('tabs').replaceChildren(...PAGES.map((p) => {
@@ -528,6 +628,13 @@
   $('add-product').addEventListener('change', pointsHint);
   $('search').addEventListener('input', () => members && renderRows());
   $('reload').addEventListener('click', () => loadMembers().catch(failed));
+  $('vpn-reload').addEventListener('click', () => loadVpn().catch(failed));
+  $('vpn-search').addEventListener('input', () => vpn && renderVpn());
+  document.querySelectorAll('#vpn-filters .tab').forEach((b) => b.addEventListener('click', () => {
+    vpnFilter = b.dataset.filter;
+    document.querySelectorAll('#vpn-filters .tab').forEach((t) => t.classList.toggle('is-active', t === b));
+    if (vpn) renderVpn();
+  }));
   window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 
   const redirectError = fromRedirect();
