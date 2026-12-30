@@ -315,7 +315,184 @@ const Points = (() => {
     const g = n / 1073741824;
     return g >= 1 ? `${+g.toFixed(2)} GB` : `${Math.round(n / 1048576)} MB`;
   };
-  function showVpn(list) {
+  const rs = (n) => 'Rs ' + Number(n).toLocaleString('en-US');
+  const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const btn = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
+  const say = (node, text) => { node.textContent = text; node.hidden = !text; };
+
+  function copyBtn(text, label) {
+    const b = btn('pts-btn', label);
+    let back;
+    b.addEventListener('click', async () => {
+      let ok = true;
+      try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+      b.textContent = ok ? 'Copied' : 'Could not copy';
+      clearTimeout(back);
+      back = setTimeout(() => { b.textContent = label; }, 1800);
+    });
+    return b;
+  }
+
+  // where the newest renewal request stands; approved ones stay for a week
+  function requestNote(r, shop) {
+    if (!r) return null;
+    if (r.status === 'approved' && Date.now() - new Date(r.decided) > 7 * DAY) return null;
+    const box = el('div', 'pts-req');
+    box.dataset.state = r.status;
+    box.append(
+      el('strong', '', r.status === 'waiting' ? 'Waiting for approval' : r.status === 'approved' ? 'Renewal approved' : 'Renewal not approved'),
+      el('span', '', `${r.package} · ${rs(r.price)} · sent ${day(r.at)}`),
+    );
+    if (r.status === 'rejected' && r.reason) box.append(el('span', 'pts-req-why', r.reason));
+    if (r.status === 'waiting' && shop.whatsapp) {
+      const text = [`Hi, I want to renew my VPN.`, `Plan: ${r.client}`, `Package: ${r.package} (${rs(r.price)})`, shop.member && `Member ID: ${shop.member}`].filter(Boolean).join('\n');
+      const go = el('a', 'pts-btn pts-btn-main', 'Continue on WhatsApp');
+      go.href = `https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(text)}`;
+      go.target = '_blank';
+      go.rel = 'noopener noreferrer';
+      box.append(el('span', 'pts-req-why', 'Message us on WhatsApp to pay. We add your days after that.'), go);
+    }
+    return box;
+  }
+
+  // choose a package and send the request; paying happens over WhatsApp
+  function renewForm(client, shop, sent) {
+    const form = el('form', 'pts-panel');
+    form.noValidate = true;
+    let pick = shop.packages.length === 1 ? shop.packages[0] : null;
+
+    const set = el('fieldset', 'pts-packs');
+    set.append(el('legend', 'pts-step', 'Choose a package'));
+    for (const p of shop.packages) {
+      const label = el('label', 'pts-pack');
+      const radio = el('input');
+      radio.type = 'radio';
+      radio.name = 'pack';
+      radio.checked = p === pick;
+      radio.addEventListener('change', () => { pick = p; say(err, ''); });
+      const text = el('span', 'pts-pack-text');
+      text.append(el('strong', '', p.name), el('span', '', `${p.days} day${p.days === 1 ? '' : 's'} · ${p.data_gb ? p.data_gb + ' GB' : 'no data limit'}`));
+      label.append(radio, text, el('span', 'pts-pack-price', rs(p.price)));
+      set.append(label);
+    }
+
+    const err = el('p', 'pts-err');
+    err.setAttribute('role', 'alert');
+    err.hidden = true;
+    const send = el('button', 'pts-btn pts-btn-main', 'Send request');
+    send.type = 'submit';
+    form.append(set, el('p', 'pts-tip', 'You pay over WhatsApp after this step.'), err, send);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (send.disabled) return;
+      if (!pick) return say(err, 'Choose a package first.');
+      say(err, '');
+      const chosen = pick;
+      const lock = (on) => { for (const x of form.querySelectorAll('input, button')) x.disabled = on; };
+      lock(true);
+      send.textContent = 'Sending…';
+      const r = await auth.vpnRenew(client, chosen.id);
+      if (!r.error) return sent({ client, package: chosen.name, price: chosen.price, status: 'waiting', at: new Date().toISOString() });
+      lock(false);
+      send.textContent = 'Send request';
+      say(err, r.error);
+    });
+    return form;
+  }
+
+  // the VPN link as a QR code and a Copy button. Main and backup share the space.
+  function linkView(links) {
+    const box = el('div', 'pts-panel');
+    const tabs = el('div', 'pts-tabs');
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Which link');
+    const face = el('div', 'pts-qr');
+    const tip = el('p', 'pts-tip');
+    const slot = el('div');
+    const open = (l) => {
+      for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.kind === l.kind));
+      face.hidden = false;
+      try {
+        face.replaceChildren(window.QEQR.svg(l.url, 4));
+        face.setAttribute('role', 'img');
+        face.setAttribute('aria-label', 'QR code of your VPN link');
+      } catch { face.hidden = true; }
+      tip.textContent = l.kind === 'backup'
+        ? 'Use this one when the main link does not connect.'
+        : 'Scan it in your VPN app, or copy the link and paste it there.';
+      slot.replaceChildren(copyBtn(l.url, 'Copy link'));
+    };
+    for (const l of links) {
+      const b = btn('pts-tab', l.kind === 'backup' ? 'Backup' : 'Main');
+      b.dataset.kind = l.kind;
+      b.addEventListener('click', () => open(l));
+      tabs.append(b);
+    }
+    if (links.length > 1) box.append(tabs);
+    box.append(face, tip, slot, el('p', 'pts-tip pts-tip-warn', 'Keep it to yourself. Anyone with this link uses your data.'));
+    open(links[0]);
+    return box;
+  }
+
+  // Renew and Show VPN link under one plan; only one of them is open at a time
+  function planActions(c, shop, urgent) {
+    const box = el('div', 'pts-acts');
+    const bar = el('div', 'pts-act-bar');
+    const slot = el('div');
+    const canRenew = shop && shop.packages.length && shop.whatsapp && !(c.expiry === 0 && !(c.limit > 0));
+    let req = shop && shop.requests.find((r) => r.client === c.name);
+    let note = requestNote(req, shop);
+    const renew = btn(urgent ? 'pts-btn pts-btn-main' : 'pts-btn', 'Renew');
+    const link = btn('pts-btn', 'Show VPN link');
+    let opened = '';
+    let turn = 0;
+    const paintBar = () => {
+      renew.textContent = opened === 'renew' ? 'Close' : 'Renew';
+      renew.classList.toggle('pts-btn-main', urgent && opened !== 'renew'); // while open, Send is the main button
+      link.textContent = opened === 'link' ? 'Hide VPN link' : 'Show VPN link';
+      renew.setAttribute('aria-expanded', String(opened === 'renew'));
+      link.setAttribute('aria-expanded', String(opened === 'link'));
+      renew.hidden = !canRenew || (!!req && req.status === 'waiting');
+    };
+    const close = () => { opened = ''; turn++; slot.replaceChildren(); paintBar(); };
+    renew.addEventListener('click', () => {
+      if (opened === 'renew') return close();
+      close();
+      opened = 'renew';
+      slot.replaceChildren(renewForm(c.name, shop, (r) => {
+        req = r;
+        const fresh = requestNote(r, shop);
+        if (note) note.replaceWith(fresh); else box.prepend(fresh);
+        note = fresh;
+        note.setAttribute('role', 'status');
+        if (opened === 'renew') close(); else paintBar();
+      }));
+      paintBar();
+    });
+    link.addEventListener('click', async () => {
+      if (opened === 'link') return close();
+      close();
+      opened = 'link';
+      const mine = turn;
+      slot.replaceChildren(el('p', 'pts-tip', 'Getting your link…'));
+      paintBar();
+      const r = await auth.vpnLinks(c.name);
+      if (mine !== turn) return; // closed or switched while waiting
+      const links = r.data && Array.isArray(r.data.links) ? r.data.links : [];
+      if (links.length) return slot.replaceChildren(linkView(links));
+      const err = el('p', 'pts-err', r.error || 'Your VPN link is not available right now. Try again later.');
+      err.setAttribute('role', 'alert');
+      slot.replaceChildren(err);
+    });
+    paintBar();
+    bar.append(renew, link);
+    if (note) box.append(note);
+    box.append(bar, slot);
+    return { box, canRenew, waiting: !!req && req.status === 'waiting' };
+  }
+
+  function showVpn(list, shop) {
     if (!list || !list.length) return;
     const box = el('section', 'pts-vpn');
     box.setAttribute('aria-label', 'Your VPN');
@@ -366,11 +543,13 @@ const Points = (() => {
       }
       row.append(when);
 
-      if (ended || full || days <= 3 || pct >= 90) {
-        row.append(el('p', 'pts-vpn-note', ended || full
-          ? 'This plan has run out. Contact us to renew.'
-          : 'This plan ends soon. Contact us to renew.'));
+      const urgent = ended || full || days <= 3 || pct >= 90;
+      const acts = planActions(c, shop, urgent);
+      if (urgent && !acts.waiting) {
+        row.append(el('p', 'pts-vpn-note', (ended || full ? 'This plan has run out.' : 'This plan ends soon.')
+          + (acts.canRenew ? ' Renew it below.' : ' Contact us to renew.')));
       }
+      row.append(acts.box);
       box.append(row);
     }
     wrap.append(box);
@@ -404,7 +583,10 @@ const Points = (() => {
       if (!u) return;
       paint(u.name, p);
       showId(id, id && auth.checkCode ? await auth.checkCode() : '');
-      if (auth.vpn) showVpn(await auth.vpn());
+      if (auth.vpn) {
+        const [list, shop] = await Promise.all([auth.vpn(), auth.vpnShop()]);
+        showVpn(list, shop);
+      }
     });
   }
   return { card: wrap };

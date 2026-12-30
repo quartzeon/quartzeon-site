@@ -296,3 +296,49 @@ td:last-child { text-align: right; }
   .vrow .use { grid-column: 2 / -1; grid-row: 2; }
   .vrow .end { grid-column: 2 / -1; grid-row: 3; }
 }
+
+/* ---------- VPN renewals ---------- */
+.count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 99px; background: #f5c451; color: #000; font-size: 11.5px; font-weight: 700; line-height: 18px; text-align: center; }
+.hint[data-kind="ok"] { color: #7ee2a8; }
+.hint[data-kind="error"] { color: #ff8a8a; }
+.vpn h3 { margin: 0 0 10px; font-size: 14px; font-weight: 650; color: #fff; }
+.renew-setup { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #f5c451; }
+.req { padding: 16px; }
+.past summary:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; }
+.req-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.req-price { font-size: 18px; color: #fff; white-space: nowrap; }
+.req-facts { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; color: rgba(255, 255, 255, .7); }
+.req-msg { min-height: 0; margin: 8px 0 0; line-height: 1.45; }
+.req-msg:empty, .pack-msg:empty { display: none; }
+.req-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.reject { margin-top: 14px; }
+.reject .field { margin: 0; }
+#shop { margin-bottom: 22px; padding-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+#shop .rows { margin-bottom: 20px; }
+#wa-form { display: grid; grid-template-columns: minmax(0, 320px) auto; justify-content: start; align-items: end; gap: 8px 12px; }
+#wa-form .field { margin: 0; }
+#wa-form .btn { min-height: 44px; }
+#wa-form .hint { grid-column: 1 / -1; }
+.shop-add { align-self: flex-start; }
+.pack { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 16px; }
+.pack-form { display: grid; grid-template-columns: 1.4fr .7fr 1fr 1.4fr; gap: 12px 14px; align-items: end; padding: 16px; }
+.pack-form .field { margin: 0; }
+.pack-form .check, .pack-form .hint, .pack-form .req-acts { grid-column: 1 / -1; margin: 0; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; color: rgba(255, 255, 255, .8); cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: #7cc4ff; }
+.past { margin-top: 16px; }
+.past summary { width: fit-content; font-size: 13.5px; color: rgba(255, 255, 255, .6); cursor: pointer; }
+.past .rows { margin-top: 12px; }
+.done { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px 14px; padding: 11px 16px; }
+.done-warn { grid-column: 1 / -1; margin: 0; color: #f5c451; }
+
+@media (max-width: 700px) {
+  .req { padding: 12px; }
+  .req-acts .btn { flex: 1; min-height: 42px; }
+  .pack-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pack-form .field:nth-child(1), .pack-form .field:nth-child(4) { grid-column: 1 / -1; }
+  #wa-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .done { grid-template-columns: minmax(0, 1fr); }
+  .done .end { grid-column: 1; grid-row: 2; }
+  .done .end small { white-space: normal; }
+}

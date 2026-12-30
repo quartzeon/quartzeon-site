@@ -87,11 +87,39 @@ window.QEAuth = (() => {
     return r && Array.isArray(r.clients) ? r.clients : [];
   }
 
+  // like api(), but says what went wrong, so the page can show it: {data} or {error}
+  async function call(path, opts = {}) {
+    const t = await token();
+    if (!t) return { error: 'Sign in again to continue.' };
+    const res = await fetch(SUPABASE + path, {
+      method: 'POST',
+      ...opts,
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json', ...opts.headers },
+    }).catch(() => null);
+    if (!res) return { error: 'No connection. Check your internet and try again.' };
+    const data = await res.json().catch(() => null);
+    if (res.ok) return { data };
+    if (res.status === 401) return { error: 'Sign in again to continue.' };
+    return { error: (data && (data.message || data.error)) || 'Something went wrong. Try again.' };
+  }
+
+  // the packages on sale, our WhatsApp number, and the newest renewal request of each of the member's plans
+  async function vpnShop() {
+    const r = await api('/rest/v1/rpc/my_vpn_renewals', { method: 'POST', body: '{}' });
+    return r && Array.isArray(r.packages) ? r : null;
+  }
+
+  // ask for a renewal; paying happens over WhatsApp, not here
+  const vpnRenew = (client, pack) => call('/rest/v1/rpc/my_vpn_renew', { body: JSON.stringify({ p_client: client, p_package: pack }) });
+
+  // the VPN links of one of the member's own plans; asked for only when they tap Show
+  const vpnLinks = (client) => call('/functions/v1/xui', { body: JSON.stringify({ action: 'link', client }) });
+
   function signOut() {
     const s = read();
     write(null);
     if (s) fetch(`${SUPABASE}/auth/v1/logout`, { method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${s.access}` } }).catch(() => {});
   }
 
-  return { signedIn: () => !!read(), user, points, memberId, checkCode, vpn, signIn, signOut, error: () => error };
+  return { signedIn: () => !!read(), user, points, memberId, checkCode, vpn, vpnShop, vpnRenew, vpnLinks, signIn, signOut, error: () => error };
 })();

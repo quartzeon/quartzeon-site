@@ -1,5 +1,6 @@
-// Supabase Edge Function "xui": reads the VPN clients from the 3x-ui panel for the admin page.
-// Read only: it never changes anything on the panel.
+// Supabase Edge Function "xui": the only place that talks to the 3x-ui panel.
+// It reads the clients for the admin page and the member's card. The one thing it changes on the panel is a
+// client's expiry date and data limit, when an admin approves a renewal (supabase/vpn_renewals.sql).
 //
 // Where the panel is:
 //   Best: the admin pastes the panel link and API token on the admin page (VPN tab > Panel connection).
@@ -14,7 +15,9 @@
 //
 // Only a signed-in admin (public.is_admin() in supabase/admin.sql) gets an answer,
 // except GET ?mine=1: any signed-in member gets their own linked clients (supabase/vpn_links.sql),
-// with only the few fields their card shows.
+// with only the few fields their card shows, and POST {action: 'link', client}: the member gets the VPN
+// links of one of their own linked clients.
+// Admin: POST {action: 'approve', id} approves a renewal request.
 
 const ORIGINS = ['https://quartzeon.com', 'https://www.quartzeon.com', 'http://localhost:5173'];
 
@@ -101,10 +104,14 @@ async function access(base: string, token: string): Promise<Record<string, strin
   return { Cookie: await login(base) };
 }
 
-async function panel(base: string, auth: Record<string, string>, method: string, path: string) {
+async function panel(base: string, auth: Record<string, string>, method: string, path: string, body?: unknown) {
   let res: Response;
   try {
-    res = await fetch(`${base}${path}`, { method, headers: { ...auth, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    const headers: Record<string, string> = { ...auth, Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    res = await fetch(`${base}${path}`, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(15000),
+    });
   } catch {
     throw new Error('Could not reach the 3x-ui panel. Check the panel link, and that the panel is open to the internet.');
   }
@@ -167,6 +174,152 @@ async function readClients(base: string, pauth: Record<string, string>, inbounds
   return clients;
 }
 
+// ---------- renewals ----------
+const DAY = 86400000;
+const GB = 1024 ** 3;
+
+type Renewal = {
+  id: string; client_email: string; days: number; data_gb: number | null; status: string; warning: string | null;
+  before_expiry: number | null; before_total: number | null; target_expiry: number | null; target_total: number | null;
+  approved_expiry: number | null;
+};
+type Held = { expiry: number; total: number; used: number; enabled: boolean; resets: boolean; inboundIds: number[] };
+
+// What the panel holds for one client right now.
+async function readClient(base: string, pauth: Record<string, string>, email: string): Promise<Held> {
+  const got = await panel(base, pauth, 'GET', `/panel/api/clients/get?email=${encodeURIComponent(email)}`);
+  const c = got?.client;
+  if (!c || c.email !== email) throw new Error(`The panel has no client called ${email}.`);
+  return {
+    expiry: Number(c.expiryTime ?? 0),
+    total: Number(c.totalGB ?? 0),
+    used: Number(got.usedTraffic ?? 0),
+    enabled: c.enable !== false,
+    resets: (!!c.trafficReset && c.trafficReset !== 'never') || Number(c.reset ?? 0) > 0,
+    inboundIds: (got.inboundIds ?? []).map(Number),
+  };
+}
+
+// The new expiry and data limit. Panel dates: above 0 = a date, 0 = never ends, below 0 = days counted from first use.
+export function renewed(now: number, held: Held, days: number, dataGb: number | null) {
+  const expiry = held.expiry > 0 ? Math.max(now, held.expiry) + days * DAY
+    : held.expiry < 0 ? held.expiry - days * DAY // still not started: more days, same rule
+    : 0;                                         // never ends: leave it so
+  let total = 0; // no data limit
+  if (dataGb) {
+    const active = held.expiry <= 0 || held.expiry > now;
+    // The use counter is not reset, so the new data goes on top of what is left (or of what was used).
+    if (held.resets) total = dataGb * GB;
+    else total = (active && held.total > 0 ? Math.max(held.total, held.used) : held.used) + dataGb * GB;
+  }
+  return { expiry, total };
+}
+
+async function rpc(name: string, args: unknown): Promise<Renewal> {
+  const res = await db(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.message ?? `Saving failed (${res.status}).`);
+  return data;
+}
+
+// Approve a request. Safe to press twice or to try again after a failure: the new values are saved
+// before the panel is touched, and every later try writes those same values.
+async function approve(id: string, admin: string | null) {
+  const found = await db(`vpn_renewals?id=eq.${id}&select=*`);
+  let row = found.ok ? ((await found.json()) as Renewal[])[0] : undefined;
+  if (!row) throw new Error('That request is gone. Reload the page.');
+  if (row.status === 'approved') return { ok: true, already: true, expiry: row.approved_expiry, warning: row.warning };
+  if (row.status !== 'waiting') throw new Error(`This request is already ${row.status}.`);
+
+  const cfg = await config();
+  const base = cleanUrl(cfg.url);
+  if (!base) throw new Error('The 3x-ui panel is not connected yet.');
+  const pauth = await access(base, cfg.token);
+
+  const email = row.client_email;
+  let held = await readClient(base, pauth, email);
+  if (row.target_expiry === null && held.expiry === 0 && held.total === 0) {
+    throw new Error('This client has no end date and no data limit, so there is nothing to renew. Reject the request.');
+  }
+  const next = renewed(Date.now(), held, row.days, row.data_gb);
+  row = await rpc('vpn_renewal_start', {
+    p_id: id, p_before_expiry: held.expiry, p_before_total: held.total, p_expiry: next.expiry, p_total: next.total,
+  });
+  if (row.status === 'approved') return { ok: true, already: true, expiry: row.approved_expiry, warning: row.warning };
+  if (row.status !== 'waiting') throw new Error(`This request is already ${row.status}.`);
+
+  const target = { expiry: Number(row.target_expiry), total: Number(row.target_total) };
+  const same = (h: Held, expiry: number, total: number) => h.expiry === expiry && h.total === total;
+  if (!same(held, target.expiry, target.total)) {
+    if (!same(held, Number(row.before_expiry), Number(row.before_total))) {
+      throw new Error('This client was changed in the panel after the approval was started. Nothing more was added. Check its date in the panel, then reject this request or set the client by hand.');
+    }
+    // Only these two are sent: the panel keeps every setting that is left out (key, flow, limits, notes), and it
+    // switches the client back on by itself if it was only off because the plan had ended.
+    await panel(base, pauth, 'POST', `/panel/api/clients/update?email=${encodeURIComponent(email)}`, {
+      expiryTime: target.expiry, totalGB: target.total,
+    });
+    held = await readClient(base, pauth, email);
+    if (!same(held, target.expiry, target.total)) {
+      throw new Error('The panel did not keep the new date. The request is not approved; press Approve to try again.');
+    }
+  }
+
+  const notes: string[] = [];
+  if (!held.enabled) notes.push('The client is still switched off in the panel. Switch it on there.');
+  if (held.expiry === 0) notes.push('This client has no end date, so only its data limit changed.');
+  try {
+    const inbounds = await panel(base, pauth, 'GET', '/panel/api/inbounds/list');
+    for (const ib of inbounds ?? []) {
+      const ends = Number(ib.expiryTime ?? 0);
+      if (held.inboundIds.includes(Number(ib.id)) && ends > 0 && held.expiry > ends) {
+        notes.push(`The new date is after "${ib.remark}" itself ends (${new Date(ends).toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo', day: 'numeric', month: 'short', year: 'numeric' })}). Extend it in the panel before then.`);
+      }
+    }
+  } catch { /* the renewal itself worked */ }
+  const warning = notes.join(' ') || null;
+  await rpc('vpn_renewal_finish', { p_id: id, p_expiry: held.expiry, p_warning: warning, p_admin: admin });
+  return { ok: true, expiry: held.expiry, warning };
+}
+
+// ---------- VPN links ----------
+const MAIN_HOST = 'vpn.quartzeon.com';
+const CDN_HOST = 'cdn.quartzeon.com';
+
+// Takes the links the panel made and gives back only the two kinds we hand out, always on our own names:
+// the main one (Reality) and the backup through the CDN (WebSocket + TLS). Never a server address.
+export function memberLinks(raw: unknown) {
+  const out: { kind: 'main' | 'backup'; url: string }[] = [];
+  for (const line of Array.isArray(raw) ? raw : []) {
+    const m = /^vless:\/\/([^@/?#]+)@(\[[^\]]+\]|[^:/?#]+):(\d+)\/?\?([^#]*)/.exec(String(line));
+    if (!m) continue;
+    const q = new URLSearchParams(m[4]);
+    let kind: 'main' | 'backup', host: string;
+    if (q.get('security') === 'reality' && m[3] === '443') {
+      kind = 'main';
+      host = MAIN_HOST;
+    } else if (q.get('type') === 'ws') {
+      kind = 'backup';
+      host = CDN_HOST;
+      q.set('security', 'tls');
+      q.set('sni', CDN_HOST);
+      q.set('host', CDN_HOST);
+      q.delete('flow');
+    } else continue;
+    const url = `vless://${m[1]}@${host}:443?${q.toString().replace(/\+/g, '%20')}#${encodeURIComponent(kind === 'main' ? 'Quartz VPN' : 'Quartz VPN backup')}`;
+    if (!out.some((l) => l.url === url)) out.push({ kind, url });
+  }
+  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'main' ? -1 : 1));
+}
+
+// The user id in a sign-in token. Only used after Supabase itself has accepted the token.
+function userId(auth: string): string | null {
+  try {
+    const part = auth.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(part)).sub ?? null;
+  } catch { return null; }
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
@@ -184,8 +337,14 @@ Deno.serve(async (req) => {
     if (!base) return reply({ clients: [], error: 'VPN details are not available right now.' }, 200, origin);
     try {
       const all = await readClients(base, await access(base, cfg.token));
-      const clients = all
-        .filter((c) => names.includes(c.email))
+      // A client can be on more than one inbound (main and CDN); the card shows it once.
+      const own = new Map<string, Client>();
+      for (const c of all) {
+        if (!names.includes(c.email)) continue;
+        const had = own.get(c.email);
+        own.set(c.email, had ? { ...had, inboundEnabled: had.inboundEnabled || c.inboundEnabled, enabled: had.enabled || c.enabled, online: had.online || c.online } : c);
+      }
+      const clients = [...own.values()]
         .map((c) => ({
           name: c.email,
           used: c.up + c.down,
@@ -200,11 +359,41 @@ Deno.serve(async (req) => {
     }
   }
 
+  const body = req.method === 'POST' ? await req.json().catch(() => null) ?? {} : {};
+
+  // A member's own VPN links, only when they ask to see them.
+  if (body.action === 'link') {
+    const names = auth.startsWith('Bearer ') ? await myClients(auth) : null;
+    if (!names) return reply({ error: 'Sign in first.' }, 401, origin);
+    const name = String(body.client ?? '');
+    if (!names.includes(name)) return reply({ error: 'That plan is not linked to your account.' }, 403, origin);
+    try {
+      if (/[/\\]/.test(name)) throw new Error('name');
+      const cfg = await config();
+      const base = cleanUrl(cfg.url);
+      const links = memberLinks(await panel(base, await access(base, cfg.token), 'GET', `/panel/api/clients/links/${encodeURIComponent(name)}`));
+      if (!links.length) throw new Error('none');
+      return reply({ links }, 200, origin);
+    } catch {
+      return reply({ error: 'Your VPN link is not available right now. Try again later.' }, 502, origin);
+    }
+  }
+
   if (!auth.startsWith('Bearer ') || !(await isAdmin(auth))) return reply({ error: 'Admins only.' }, 401, origin);
+
+  if (body.action === 'approve') {
+    const id = String(body.id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply({ error: 'That request is gone. Reload the page.' }, 400, origin);
+    try {
+      return reply(await approve(id, userId(auth)), 200, origin);
+    } catch (e) {
+      return reply({ error: e instanceof Error ? e.message : String(e) }, 502, origin);
+    }
+  }
+  if (body.action) return reply({ error: 'Unknown action.' }, 400, origin);
 
   // Save a new panel link and token, but only after the panel accepts them.
   if (req.method === 'POST') {
-    const body = await req.json().catch(() => ({}));
     const url = cleanUrl(body.url);
     const token = String(body.token ?? '').trim();
     if (!url) return reply({ error: 'Paste the panel link, starting with https:// (with its secret path).' }, 400, origin);

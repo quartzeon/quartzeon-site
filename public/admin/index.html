@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Admin · Quartz Eon</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self' https://nzlfirvzxnpkgxjfasgg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: https://nzlfirvzxnpkgxjfasgg.supabase.co; connect-src 'self' https://nzlfirvzxnpkgxjfasgg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="/favicon.png" type="image/png">
-  <link rel="stylesheet" href="/admin/admin.css?v=7">
+  <link rel="stylesheet" href="/admin/admin.css?v=8">
 </head>
 <body>
   <header class="top">
     <a class="brand" href="/"><img src="/logo.png" alt="" width="28" height="28"><span>Quartz Eon <em>admin</em></span></a>
     <nav class="sections" id="sections" aria-label="Admin sections" hidden>
       <button class="section-btn is-active" type="button" data-section="members">Members</button>
-      <button class="section-btn" type="button" data-section="vpn">VPN</button>
+      <button class="section-btn" type="button" data-section="vpn">VPN <span class="count" id="vpn-count" hidden></span></button>
       <button class="section-btn" type="button" data-section="pages">Pages</button>
     </nav>
     <div class="top-actions">
@@ -98,6 +98,31 @@
       </form>
       <small class="hint" id="xui-hint"></small>
     </section>
+    <section class="panel list" id="renew" aria-labelledby="renew-title" hidden>
+      <div class="list-head">
+        <h2 id="renew-title">Renewal requests</h2>
+        <button class="btn ghost small" id="shop-open" type="button" aria-expanded="false" aria-controls="shop">Packages and WhatsApp</button>
+        <button class="btn ghost small" id="renew-reload" type="button">Reload</button>
+      </div>
+      <p class="renew-setup" id="renew-setup" hidden></p>
+      <div id="shop" hidden>
+        <h3>Packages</h3>
+        <div class="rows" id="shop-rows"></div>
+        <form id="wa-form" novalidate>
+          <label class="field">
+            <span>WhatsApp number members write to when they renew</span>
+            <input id="wa-number" type="tel" autocomplete="off" maxlength="24" placeholder="0771234567">
+          </label>
+          <button class="btn small" id="wa-save" type="submit">Save number</button>
+          <small class="hint" id="wa-hint" role="status"></small>
+        </form>
+      </div>
+      <div class="rows" id="renew-rows"></div>
+      <details class="past" id="renew-past" hidden>
+        <summary>Decided requests</summary>
+        <div class="rows" id="renew-done"></div>
+      </details>
+    </section>
     <section class="stats" id="vpn-stats" aria-label="VPN totals"></section>
     <section class="panel list" aria-labelledby="vpn-title">
       <div class="list-head">
@@ -128,6 +153,6 @@
     </div>
   </main>
 
-  <script src="/admin/admin.js?v=6" defer></script>
+  <script src="/admin/admin.js?v=7" defer></script>
 </body>
 </html>

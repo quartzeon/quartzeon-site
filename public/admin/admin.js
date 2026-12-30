@@ -153,6 +153,7 @@
       }
       $('signout').hidden = false;
       $('sections').hidden = false;
+      loadRenewals().catch(() => {}); // the count on the VPN button; the VPN tab shows any error
       await show(section);
     } catch (e) { failed(e); }
   }
@@ -165,6 +166,7 @@
     $('vpn').hidden = id !== 'vpn';
     try {
       if (id === 'vpn') {
+        if (!renewals) loadRenewals().catch(renewFailed);
         if (!vpn) await loadVpn(); else status('');
       } else if (id === 'members') {
         if (!members) await loadMembers(); else status('');
@@ -522,6 +524,7 @@
       return;
     }
     vpn = data;
+    if (renewals && !$('renew-rows').querySelector('.reject:not([hidden])')) renderRenewals();
     if (!$('xui-url').value) $('xui-url').value = data.panel?.url || '';
     status('');
     renderVpn();
@@ -612,6 +615,241 @@
       row.append(dot, who, use, end, mem);
       return row;
     }));
+  }
+
+  /* ---------- VPN renewals: requests, packages, WhatsApp number (supabase/vpn_renewals.sql) ---------- */
+  let renewals = null;
+  let shop = null; // { packages, whatsapp }
+  const until = (ms) => (ms > 0 ? date(ms) : 'no end date');
+  const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const what = (p) => `${p.days} day${p.days === 1 ? '' : 's'} · ${p.data_gb ? `${p.data_gb} GB` : 'no data limit'} · ${rs(p.price_lkr)}`;
+
+  function note(node, msg = '', kind = '') {
+    node.textContent = msg;
+    node.dataset.kind = kind;
+  }
+
+  function renewFailed(e) {
+    if (e.status === 401) { failed(e); return; }
+    $('renew').hidden = false;
+    $('renew-rows').replaceChildren(el('p', 'empty', `Could not load the renewal requests. ${e.message}`));
+  }
+
+  async function loadRenewals() {
+    let out;
+    try {
+      out = await Promise.all([rpc('admin_vpn_renewals'), rpc('admin_vpn_shop')]);
+    } catch (e) {
+      if (e.status === 404) { $('renew').hidden = true; return; } // vpn_renewals.sql has not been run yet
+      throw e;
+    }
+    [renewals, shop] = out;
+    $('renew').hidden = false;
+    renderRenewals();
+    renderShop();
+  }
+
+  function renderRenewals() {
+    const waiting = renewals.filter((r) => r.status === 'waiting');
+    const done = renewals.filter((r) => r.status !== 'waiting');
+    $('vpn-count').hidden = !waiting.length;
+    $('vpn-count').textContent = waiting.length;
+    $('vpn-count').setAttribute('aria-label', `${waiting.length} waiting`);
+    const missing = [!shop.packages.some((p) => p.active) && 'a package', !shop.whatsapp && 'your WhatsApp number'].filter(Boolean);
+    $('renew-setup').hidden = !missing.length;
+    $('renew-setup').textContent = `Members cannot renew yet. Add ${missing.join(' and ')} under “Packages and WhatsApp”.`;
+    $('renew-rows').replaceChildren(...(waiting.length ? waiting.map(requestCard) : [el('p', 'empty', 'No requests are waiting.')]));
+    $('renew-past').hidden = !done.length;
+    $('renew-done').replaceChildren(...done.map(doneRow));
+  }
+
+  function requestCard(r) {
+    const card = el('article', 'row req');
+    const body = el('div', 'req-body');
+    const top = el('div', 'req-top');
+    const who = el('span', 'who');
+    const m = (members || []).find((x) => x.member_id === r.member_id);
+    who.append(el('b', '', r.client), el('small', '', [r.member_id, m && m.name, r.email].filter(Boolean).join(' · ')));
+    top.append(who, el('b', 'req-price', rs(r.price_lkr)));
+    const c = vpn && vpn.clients.find((x) => x.email === r.client);
+    const facts = el('p', 'req-facts', `${r.package_name}: ${r.days} days, ${r.data_gb ? `${r.data_gb} GB` : 'no data limit'}. Sent ${when(r.created_at)}.`);
+    body.append(top, facts);
+    if (c) body.append(el('p', 'req-facts', `Now: ${ends(c, Date.now())}.`));
+    const msg = el('p', 'hint req-msg');
+    msg.setAttribute('role', 'status');
+    if (r.started) note(msg, 'An approval was started but did not finish. Press Approve again to finish it. The days are not added twice.', 'warn');
+
+    const acts = el('div', 'req-acts');
+    const yes = el('button', 'btn small', `Approve ${r.days} days`);
+    const no = el('button', 'btn ghost small', 'Reject');
+    yes.type = no.type = 'button';
+    acts.append(yes, no);
+    const form = rejectForm(r, msg, () => { form.hidden = true; acts.hidden = false; no.focus(); });
+    yes.addEventListener('click', async () => {
+      yes.disabled = no.disabled = true;
+      note(msg, 'Updating the panel…');
+      try {
+        const { res, data } = await xui('POST', { action: 'approve', id: r.id });
+        if (res.status === 401) throw Object.assign(new Error(data.error || 'Admins only.'), { status: 401 });
+        if (!res.ok || !data.ok) throw new Error(data.error || data.message || `The panel did not answer (${res.status}).`);
+        status(`${r.client} ${data.already ? 'was already approved' : 'is renewed'}, until ${until(data.expiry)}.${data.warning ? ` ${data.warning}` : ''}`, data.warning ? 'warn' : 'ok');
+        members = null; // the member's points changed
+        await loadRenewals().catch(renewFailed);
+        loadVpn().catch(() => {}); // the new end date in the list below
+      } catch (e) {
+        if (e.status === 401) { failed(e); return; }
+        note(msg, `Not approved. ${e.message}`, 'error');
+        yes.disabled = no.disabled = false;
+      }
+    });
+    no.addEventListener('click', () => { acts.hidden = true; form.hidden = false; form.querySelector('input').focus(); });
+    body.append(msg, acts, form);
+    card.append(body);
+    return card;
+  }
+
+  function rejectForm(r, msg, close) {
+    const form = el('form', 'reject');
+    form.hidden = true;
+    form.noValidate = true;
+    const label = el('label', 'field');
+    const input = el('input');
+    input.maxLength = 300;
+    input.placeholder = 'No payment received';
+    label.append(el('span', '', 'Reason the member will see'), input);
+    const acts = el('div', 'req-acts');
+    const send = el('button', 'btn danger small', 'Reject request');
+    const back = el('button', 'btn ghost small', 'Cancel');
+    send.type = 'submit';
+    back.type = 'button';
+    back.addEventListener('click', close);
+    acts.append(send, back);
+    form.append(label, acts);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const reason = input.value.trim();
+      if (!reason) { note(msg, 'Write a short reason for the member.', 'warn'); input.focus(); return; }
+      if (r.started && !window.confirm(`An approval for ${r.client} was started, so the panel may already have the new date. Check the client in the panel first. Reject anyway?`)) return;
+      send.disabled = true;
+      try {
+        await rpc('admin_reject_renewal', { p_id: r.id, p_reason: reason, p_force: r.started });
+        status(`Request for ${r.client} rejected.`, 'ok');
+        await loadRenewals().catch(renewFailed);
+      } catch (err) {
+        if (err.status === 401) { failed(err); return; }
+        note(msg, err.message, 'error');
+        send.disabled = false;
+      }
+    });
+    return form;
+  }
+
+  function doneRow(r) {
+    const row = el('div', 'row done');
+    const who = el('span', 'who');
+    who.append(el('b', '', r.client), el('small', '', `${r.package_name} · ${rs(r.price_lkr)} · ${date(r.decided_at)}`));
+    const end = el('span', 'end');
+    end.dataset.state = r.status === 'approved' ? 'online' : 'off';
+    end.append(el('b', '', r.status === 'approved' ? 'Approved' : 'Rejected'), el('small', '', r.status === 'approved' ? `until ${until(r.approved_expiry)}` : r.reason));
+    row.append(who, end);
+    if (r.warning) row.append(el('p', 'hint done-warn', r.warning));
+    return row;
+  }
+
+  function renderShop() {
+    if (document.activeElement !== $('wa-number')) $('wa-number').value = shop.whatsapp && `+${shop.whatsapp}`;
+    const add = el('button', 'btn ghost small shop-add', 'Add package');
+    add.type = 'button';
+    add.addEventListener('click', () => { const f = packageForm(null, renderShop); add.replaceWith(f); f.querySelector('input').focus(); });
+    $('shop-rows').replaceChildren(...shop.packages.map((p) => {
+      const row = el('div', 'row pack');
+      const who = el('span', 'who');
+      who.append(el('b', '', p.name), el('small', '', what(p) + (p.active ? '' : ' · hidden from members')));
+      const edit = el('button', 'btn ghost tiny', 'Edit');
+      edit.type = 'button';
+      edit.addEventListener('click', () => { const f = packageForm(p, renderShop); row.replaceWith(f); f.querySelector('input').focus(); });
+      row.append(who, edit);
+      return row;
+    }), add);
+  }
+
+  function packageForm(p, close) {
+    const form = el('form', 'row pack-form');
+    form.noValidate = true;
+    const field = (text, value, attrs) => {
+      const label = el('label', 'field');
+      const input = el('input');
+      Object.assign(input, attrs);
+      input.value = value ?? '';
+      label.append(el('span', '', text), input);
+      form.append(label);
+      return input;
+    };
+    const num = { type: 'number', min: '1', step: '1', inputMode: 'numeric' };
+    const name = field('Name', p && p.name, { maxLength: 60, placeholder: 'Monthly' });
+    const days = field('Days', p && p.days, num);
+    const price = field('Price (Rs)', p && p.price_lkr, { ...num, step: '0.01', inputMode: 'decimal' });
+    const gb = field('Data in GB (empty = no limit)', p && p.data_gb, num);
+    const on = el('label', 'check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = p ? p.active : true;
+    on.append(box, el('span', '', 'Members can choose this package'));
+    const msg = el('p', 'hint pack-msg');
+    msg.setAttribute('role', 'status');
+    const acts = el('div', 'req-acts');
+    const save = el('button', 'btn small', 'Save package');
+    const cancel = el('button', 'btn ghost small', 'Cancel');
+    save.type = 'submit';
+    cancel.type = 'button';
+    cancel.addEventListener('click', close);
+    acts.append(save, cancel);
+    const run = async (name_, args, done) => {
+      acts.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      try {
+        await rpc(name_, args);
+        status(done, 'ok');
+        await loadRenewals().catch(renewFailed);
+      } catch (e) {
+        if (e.status === 401) { failed(e); return; }
+        note(msg, e.message, 'error');
+        acts.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+      }
+    };
+    if (p) {
+      const del = el('button', 'btn danger small', 'Delete');
+      del.type = 'button';
+      del.addEventListener('click', () => {
+        if (window.confirm(`Delete the package “${p.name}”? Requests already sent keep their price and days.`)) run('admin_delete_package', { p_id: p.id }, 'Package deleted.');
+      });
+      acts.append(del);
+    }
+    form.append(on, msg, acts);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const whole = (i) => (i.value.trim() === '' ? null : Number(i.value));
+      if ([days, gb].some((i) => whole(i) !== null && !Number.isInteger(whole(i))) || [days, price, gb].some((i) => i.validity.badInput)) {
+        note(msg, 'Days and data must be whole numbers.', 'warn');
+        return;
+      }
+      run('admin_save_package', { p_id: p ? p.id : null, p_name: name.value, p_days: whole(days), p_price: whole(price), p_data_gb: whole(gb), p_active: box.checked }, 'Package saved.');
+    });
+    return form;
+  }
+
+  async function saveWhatsapp(e) {
+    e.preventDefault();
+    const btn = $('wa-save');
+    btn.disabled = true;
+    note($('wa-hint'), 'Saving…');
+    try {
+      shop.whatsapp = await rpc('admin_save_whatsapp', { p_number: $('wa-number').value });
+      $('wa-number').value = shop.whatsapp && `+${shop.whatsapp}`;
+      note($('wa-hint'), shop.whatsapp ? 'Saved.' : 'Saved. Members cannot renew until there is a number.', 'ok');
+      renderRenewals();
+    } catch (err) {
+      if (err.status === 401) failed(err); else note($('wa-hint'), err.message, 'error');
+    } finally { btn.disabled = false; }
   }
 
   /* ---------- Editor ---------- */
@@ -754,6 +992,13 @@
     await signOut();
     content = null;
     members = null;
+    vpn = null;
+    renewals = null;
+    shop = null;
+    $('renew').hidden = true;
+    $('renew-rows').replaceChildren();
+    $('renew-done').replaceChildren();
+    $('vpn-count').hidden = true;
     open = null;
     dirty = false;
     showSignIn();
@@ -766,6 +1011,12 @@
   $('add-product').addEventListener('change', pointsHint);
   $('search').addEventListener('input', () => members && renderRows());
   $('reload').addEventListener('click', () => loadMembers().catch(failed));
+  $('renew-reload').addEventListener('click', () => loadRenewals().catch(renewFailed));
+  $('shop-open').addEventListener('click', () => {
+    $('shop').hidden = !$('shop').hidden;
+    $('shop-open').setAttribute('aria-expanded', String(!$('shop').hidden));
+  });
+  $('wa-form').addEventListener('submit', saveWhatsapp);
   $('vpn-reload').addEventListener('click', () => loadVpn().catch(failed));
   $('vpn-panel').addEventListener('click', () => { xuiForm($('xui').hidden); if (!$('xui').hidden) $('xui-url').focus(); });
   $('xui-form').addEventListener('submit', saveXui);

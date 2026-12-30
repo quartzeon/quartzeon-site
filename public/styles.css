@@ -510,7 +510,7 @@ main { flex: 1; }
   padding: 14px 16px;
   border: 1px solid rgba(var(--glow), .18);
   border-radius: 14px;
-  background: linear-gradient(160deg, rgba(var(--glow), .08), rgba(255, 255, 255, .02));
+  background: linear-gradient(160deg, rgba(var(--glow), .08), rgba(255, 255, 255, .02)), #050607;
 }
 .pts-vpn-row + .pts-vpn-row { margin-top: 10px; }
 .pts-vpn-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -553,6 +553,94 @@ main { flex: 1; }
   color: #fcd34d;
   background: rgba(245, 158, 11, .1);
 }
+
+/* renew and VPN link, under each plan */
+.pts-acts { margin-top: 12px; }
+.pts-acts [hidden] { display: none; }
+.pts-act-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.pts-act-bar .pts-btn { flex: 1 1 130px; }
+.pts-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(255, 255, 255, .06);
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.pts-btn:hover { background: rgba(255, 255, 255, .12); }
+.pts-btn-main { border-color: transparent; color: #0b0c0e; background: linear-gradient(135deg, var(--gold), var(--gold-2)); }
+.pts-btn-main:hover { background: linear-gradient(135deg, var(--gold), var(--gold)); }
+.pts-btn:disabled { opacity: .55; cursor: default; }
+.pts-btn:focus-visible, .pts-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pts-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+}
+.pts-step { margin: 0 0 8px; padding: 0; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .8); }
+.pts-packs { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pts-pack {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pts-pack:has(input:checked) { border-color: var(--gold); background: rgba(var(--glow), .1); }
+.pts-pack:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pts-pack input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--gold); color-scheme: dark; }
+.pts-pack-text { display: grid; gap: 2px; min-width: 0; font-size: 13px; color: rgba(255, 255, 255, .6); overflow-wrap: anywhere; }
+.pts-pack-text strong { font-size: 15px; font-weight: 600; color: #fff; }
+.pts-pack-price { flex: none; margin-left: auto; font-weight: 600; color: var(--gold); font-variant-numeric: tabular-nums; }
+.pts-panel > .pts-btn, .pts-panel > div > .pts-btn { width: 100%; }
+.pts-err { margin: 0; font-size: 13px; line-height: 1.45; color: #fca5a5; }
+.pts-acts > div > .pts-err, .pts-acts > div > .pts-tip { margin-top: 12px; }
+.pts-tip { margin: 0; font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, .6); }
+.pts-tip-warn { color: #fcd34d; }
+.pts-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .35); }
+.pts-tab {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, .6);
+  background: none;
+  cursor: pointer;
+}
+.pts-tab[aria-pressed="true"] { color: #fff; background: rgba(255, 255, 255, .12); }
+/* plain black on white, as big as fits: phones read this one from a screen */
+.pts-qr { width: 100%; max-width: 280px; margin: 0 auto; border-radius: 12px; overflow: hidden; background: #fff; }
+.pts-qr svg { display: block; width: 100%; height: auto; fill: #000; }
+.pts-req {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, .7);
+  background: rgba(255, 255, 255, .06);
+}
+.pts-req strong { font-size: 14px; font-weight: 600; color: #fcd34d; }
+.pts-req[data-state="approved"] strong { color: #6ee7b7; }
+.pts-req[data-state="rejected"] strong { color: #fca5a5; }
+.pts-req-why { color: #fff; overflow-wrap: anywhere; }
+a.pts-btn { display: grid; place-items: center; text-decoration: none; }
+.pts-req .pts-btn { margin-top: 9px; color: #0b0c0e; }
 @media (max-width: 560px) {
   .pts { padding: 18px 20px; border-radius: 16px; }
   .pts-chips { margin-top: 12px; }
